@@ -13,6 +13,7 @@ import com.slotsure.exception.AccountStatusException;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.DuplicateEmailException;
 import com.slotsure.exception.InvalidCredentialsException;
+import com.slotsure.security.DoctorAuthorizationManager;
 import com.slotsure.security.JwtAuthenticationFilter;
 import com.slotsure.security.JwtService;
 import com.slotsure.security.SecurityConfig;
@@ -37,6 +38,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private JwtService jwtService;
+
+    @MockitoBean
+    private DoctorAuthorizationManager doctorAuthorizationManager;
 
     @Test
     void registerPatient_returnsCreated() throws Exception {
