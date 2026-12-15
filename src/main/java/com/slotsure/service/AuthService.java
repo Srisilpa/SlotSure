@@ -1,5 +1,7 @@
 package com.slotsure.service;
 
+import com.slotsure.dto.LoginRequest;
+import com.slotsure.dto.LoginResponse;
 import com.slotsure.dto.RegisterRequest;
 import com.slotsure.dto.RegisterResponse;
 import com.slotsure.entity.Doctor;
@@ -7,11 +9,14 @@ import com.slotsure.entity.DoctorStatus;
 import com.slotsure.entity.Patient;
 import com.slotsure.entity.Role;
 import com.slotsure.entity.User;
+import com.slotsure.exception.AccountStatusException;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.DuplicateEmailException;
+import com.slotsure.exception.InvalidCredentialsException;
 import com.slotsure.repository.DoctorRepository;
 import com.slotsure.repository.PatientRepository;
 import com.slotsure.repository.UserRepository;
+import com.slotsure.security.JwtService;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,15 +34,18 @@ public class AuthService {
     private final PatientRepository patientRepository;
     private final DoctorRepository doctorRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AuthService(UserRepository userRepository,
                        PatientRepository patientRepository,
                        DoctorRepository doctorRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder,
+                       JwtService jwtService) {
         this.userRepository = userRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     /**
@@ -102,6 +110,54 @@ public class AuthService {
                 savedUser.getEmail(),
                 savedUser.getRole(),
                 "Doctor registered successfully. Pending admin approval"
+        );
+    }
+
+    /**
+     * Authenticates a user by email and password, enforcing doctor approval rules,
+     * and returns a signed JWT on success.
+     */
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid email or password");
+        }
+
+        if (!user.isEnabled()) {
+            throw new AccountStatusException("Account is disabled");
+        }
+
+        if (user.getRole() == Role.DOCTOR) {
+            Doctor doctor = doctorRepository.findByUserId(user.getId())
+                    .orElseThrow(() -> new AccountStatusException("Doctor profile not found"));
+
+            if (doctor.getStatus() == DoctorStatus.PENDING) {
+                throw new AccountStatusException("Doctor account is pending admin approval");
+            }
+            if (doctor.getStatus() == DoctorStatus.REJECTED) {
+                throw new AccountStatusException("Doctor account has been rejected");
+            }
+            if (doctor.getStatus() != DoctorStatus.APPROVED) {
+                throw new AccountStatusException("Doctor account is not approved for login");
+            }
+        }
+
+        String token = jwtService.generateToken(user);
+
+        return new LoginResponse(
+                token,
+                "Bearer",
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole(),
+                jwtService.getExpirationMs(),
+                "Login successful"
         );
     }
 

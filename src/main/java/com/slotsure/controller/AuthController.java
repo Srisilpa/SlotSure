@@ -1,5 +1,7 @@
 package com.slotsure.controller;
 
+import com.slotsure.dto.LoginRequest;
+import com.slotsure.dto.LoginResponse;
 import com.slotsure.dto.RegisterRequest;
 import com.slotsure.dto.RegisterResponse;
 import com.slotsure.service.AuthService;
@@ -34,5 +36,17 @@ public class AuthController {
     public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
         RegisterResponse response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * Authenticates a user and returns a signed JWT token.
+     *
+     * @param request login credentials
+     * @return 200 OK with JWT and user summary
+     */
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        LoginResponse response = authService.login(request);
+        return ResponseEntity.ok(response);
     }
 }

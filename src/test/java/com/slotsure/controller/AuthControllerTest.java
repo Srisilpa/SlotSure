@@ -6,10 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.slotsure.dto.LoginResponse;
 import com.slotsure.dto.RegisterResponse;
 import com.slotsure.entity.Role;
+import com.slotsure.exception.AccountStatusException;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.DuplicateEmailException;
+import com.slotsure.exception.InvalidCredentialsException;
+import com.slotsure.security.JwtAuthenticationFilter;
+import com.slotsure.security.JwtService;
 import com.slotsure.security.SecurityConfig;
 import com.slotsure.service.AuthService;
 import org.junit.jupiter.api.Test;
@@ -21,7 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(AuthController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class})
 class AuthControllerTest {
 
     @Autowired
@@ -29,6 +34,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @Test
     void registerPatient_returnsCreated() throws Exception {
@@ -147,5 +155,68 @@ class AuthControllerTest {
                         .content(payload))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Public registration is not allowed for ADMIN role"));
+    }
+
+    @Test
+    void loginValidCredentials_returnsOkWithToken() throws Exception {
+        LoginResponse response = new LoginResponse(
+                "jwt-token-value", "Bearer", 1L, "Anita Sharma",
+                "anita@example.com", Role.PATIENT, 86400000L, "Login successful");
+        when(authService.login(any())).thenReturn(response);
+
+        String payload = """
+                {
+                  "email": "anita@example.com",
+                  "password": "secret123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").value("jwt-token-value"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.email").value("anita@example.com"))
+                .andExpect(jsonPath("$.role").value("PATIENT"))
+                .andExpect(jsonPath("$.message").value("Login successful"));
+    }
+
+    @Test
+    void loginInvalidCredentials_returnsUnauthorized() throws Exception {
+        when(authService.login(any()))
+                .thenThrow(new InvalidCredentialsException("Invalid email or password"));
+
+        String payload = """
+                {
+                  "email": "anita@example.com",
+                  "password": "wrongPassword"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void loginPendingOrRejectedDoctor_returnsForbidden() throws Exception {
+        when(authService.login(any()))
+                .thenThrow(new AccountStatusException("Doctor account is pending admin approval"));
+
+        String payload = """
+                {
+                  "email": "doctor@example.com",
+                  "password": "secret123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Doctor account is pending admin approval"));
     }
 }
