@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -22,10 +23,14 @@ public class DoctorController {
     }
 
     /**
-     * Lists all approved, active, and enabled doctors.
+     * Lists all approved, active, and enabled doctors, or filters by specialization when provided.
      */
     @GetMapping
-    public ResponseEntity<List<DoctorResponse>> getAllDoctors() {
-        return ResponseEntity.ok(doctorService.getAllApprovedDoctors());
+    public ResponseEntity<List<DoctorResponse>> getAllDoctors(
+            @RequestParam(required = false) String specialization) {
+        if (specialization == null) {
+            return ResponseEntity.ok(doctorService.getAllApprovedDoctors());
+        }
+        return ResponseEntity.ok(doctorService.searchDoctorsBySpecialization(specialization));
     }
 }

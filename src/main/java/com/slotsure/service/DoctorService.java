@@ -7,6 +7,7 @@ import com.slotsure.repository.DoctorRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Provides public read-only doctor listing operations.
@@ -26,6 +27,24 @@ public class DoctorService {
     @Transactional(readOnly = true)
     public List<DoctorResponse> getAllApprovedDoctors() {
         return doctorRepository.findAllApprovedAndActiveDoctors(DoctorStatus.APPROVED)
+                .stream()
+                .filter(this::isPubliclyVisible)
+                .map(this::toDoctorResponse)
+                .toList();
+    }
+
+    /**
+     * Searches approved, active, and enabled doctors by specialization (case-insensitive).
+     * Returns an empty list for null or blank inputs instead of returning all doctors.
+     */
+    @Transactional(readOnly = true)
+    public List<DoctorResponse> searchDoctorsBySpecialization(String specialization) {
+        if (!StringUtils.hasText(specialization)) {
+            return List.of();
+        }
+        return doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                        DoctorStatus.APPROVED,
+                        specialization.trim())
                 .stream()
                 .filter(this::isPubliclyVisible)
                 .map(this::toDoctorResponse)

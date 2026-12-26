@@ -38,4 +38,22 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
         """)
     List<Doctor> findAllApprovedAndActiveDoctors(
             @Param("status") DoctorStatus status);
+
+    /**
+     * Searches approved, active doctors with enabled user accounts by specialization (case-insensitive).
+     */
+    @Query("""
+        SELECT d FROM Doctor d
+        JOIN FETCH d.user
+        WHERE d.status = :status
+        AND d.active = true
+        AND d.user.enabled = true
+        AND :specialization IS NOT NULL
+        AND TRIM(:specialization) <> ''
+        AND LOWER(d.specialization) LIKE LOWER(CONCAT('%', TRIM(:specialization), '%'))
+        ORDER BY d.id ASC
+        """)
+    List<Doctor> searchApprovedAndActiveDoctorsBySpecialization(
+            @Param("status") DoctorStatus status,
+            @Param("specialization") String specialization);
 }

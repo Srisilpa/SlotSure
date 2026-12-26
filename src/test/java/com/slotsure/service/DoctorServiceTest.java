@@ -1,6 +1,10 @@
 package com.slotsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -62,6 +66,70 @@ class DoctorServiceTest {
         List<DoctorResponse> responses = doctorService.getAllApprovedDoctors();
 
         assertThat(responses).isEmpty();
+    }
+
+    @Test
+    void searchDoctorsBySpecialization_callsRepositoryWithTrimmedInputAndMapsAllFields() {
+        Doctor approved = createDoctor(1L, "Dr. Asha Rao", DoctorStatus.APPROVED, true, true);
+        when(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "Cardiology"))
+                .thenReturn(List.of(approved));
+
+        List<DoctorResponse> exactResponses = doctorService.searchDoctorsBySpecialization("Cardiology");
+        List<DoctorResponse> trimmedResponses = doctorService.searchDoctorsBySpecialization("  Cardiology  ");
+
+        verify(doctorRepository, times(2))
+                .searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "Cardiology");
+
+        for (List<DoctorResponse> responses : List.of(exactResponses, trimmedResponses)) {
+            assertThat(responses).hasSize(1);
+            DoctorResponse result = responses.get(0);
+            assertThat(result.getId()).isEqualTo(1L);
+            assertThat(result.getFullName()).isEqualTo("Dr. Asha Rao");
+            assertThat(result.getSpecialization()).isEqualTo("Cardiology");
+            assertThat(result.getQualification()).isEqualTo("MBBS, MD");
+            assertThat(result.getExperience()).isEqualTo(8);
+            assertThat(result.getConsultationFee()).isEqualByComparingTo("750.00");
+        }
+    }
+
+    @Test
+    void searchDoctorsBySpecialization_forwardsCaseInsensitiveQueryAndExcludesIneligibleDoctors() {
+        Doctor approved = createDoctor(1L, "Dr. Asha Rao", DoctorStatus.APPROVED, true, true);
+        Doctor pending = createDoctor(2L, "Dr. Pending", DoctorStatus.PENDING, false, true);
+        Doctor rejected = createDoctor(3L, "Dr. Rejected", DoctorStatus.REJECTED, false, true);
+        Doctor inactive = createDoctor(4L, "Dr. Inactive", DoctorStatus.APPROVED, false, true);
+        Doctor disabledUser = createDoctor(5L, "Dr. Disabled", DoctorStatus.APPROVED, true, false);
+
+        when(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "cArDiOlOgY"))
+                .thenReturn(List.of(approved, pending, rejected, inactive, disabledUser));
+
+        List<DoctorResponse> responses = doctorService.searchDoctorsBySpecialization("cArDiOlOgY");
+
+        verify(doctorRepository).searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "cArDiOlOgY");
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).getId()).isEqualTo(1L);
+        assertThat(responses.get(0).getFullName()).isEqualTo("Dr. Asha Rao");
+    }
+
+    @Test
+    void searchDoctorsBySpecialization_returnsEmptyListWhenNoDoctorsMatch() {
+        when(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "Neurology"))
+                .thenReturn(List.of());
+
+        List<DoctorResponse> responses = doctorService.searchDoctorsBySpecialization("Neurology");
+
+        verify(doctorRepository).searchApprovedAndActiveDoctorsBySpecialization(DoctorStatus.APPROVED, "Neurology");
+        assertThat(responses).isEmpty();
+    }
+
+    @Test
+    void searchDoctorsBySpecialization_returnsEmptyListForNullOrBlankWithoutQueryingRepository() {
+        assertThat(doctorService.searchDoctorsBySpecialization(null)).isEmpty();
+        assertThat(doctorService.searchDoctorsBySpecialization("")).isEmpty();
+        assertThat(doctorService.searchDoctorsBySpecialization("   ")).isEmpty();
+
+        verify(doctorRepository, never()).searchApprovedAndActiveDoctorsBySpecialization(any(), anyString());
+        verify(doctorRepository, never()).findAllApprovedAndActiveDoctors(any());
     }
 
     private Doctor createDoctor(Long id, String fullName, DoctorStatus status, boolean active, boolean enabled) {

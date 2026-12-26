@@ -52,7 +52,70 @@ class DoctorRepositoryIntegrationTest {
         assertThat(fetchedApproved.getUser().getFullName()).isEqualTo("Dr. Approved " + suffix);
     }
 
+    @Test
+    void searchApprovedAndActiveDoctorsBySpecialization_isCaseInsensitiveAndExcludesNonEligibleDoctors() {
+        String suffix = UUID.randomUUID().toString();
+
+        Doctor cardioApproved = persistDoctorWithSpecialization(
+                "Dr. Cardio " + suffix, "cardio-ok-" + suffix + "@slotsure.com",
+                "Cardiology", DoctorStatus.APPROVED, true, true);
+        Doctor dermaApproved = persistDoctorWithSpecialization(
+                "Dr. Derma " + suffix, "derma-ok-" + suffix + "@slotsure.com",
+                "Dermatology", DoctorStatus.APPROVED, true, true);
+        Doctor cardioPending = persistDoctorWithSpecialization(
+                "Dr. Cardio Pending " + suffix, "cardio-pend-" + suffix + "@slotsure.com",
+                "Cardiology", DoctorStatus.PENDING, false, true);
+        Doctor cardioRejected = persistDoctorWithSpecialization(
+                "Dr. Cardio Rejected " + suffix, "cardio-rej-" + suffix + "@slotsure.com",
+                "Cardiology", DoctorStatus.REJECTED, false, true);
+        Doctor cardioInactive = persistDoctorWithSpecialization(
+                "Dr. Cardio Inactive " + suffix, "cardio-inact-" + suffix + "@slotsure.com",
+                "Cardiology", DoctorStatus.APPROVED, false, true);
+        Doctor cardioDisabled = persistDoctorWithSpecialization(
+                "Dr. Cardio Disabled " + suffix, "cardio-dis-" + suffix + "@slotsure.com",
+                "Cardiology", DoctorStatus.APPROVED, true, false);
+
+        List<Doctor> lowerResults = doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "cardiology");
+        List<Long> lowerIds = lowerResults.stream().map(Doctor::getId).toList();
+
+        assertThat(lowerIds).contains(cardioApproved.getId());
+        assertThat(lowerIds).doesNotContain(
+                dermaApproved.getId(),
+                cardioPending.getId(),
+                cardioRejected.getId(),
+                cardioInactive.getId(),
+                cardioDisabled.getId());
+
+        List<Doctor> upperResults = doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "  CARDIOLOGY  ");
+        assertThat(upperResults.stream().map(Doctor::getId).toList()).contains(cardioApproved.getId());
+
+        List<Doctor> partialResults = doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "cardio");
+        List<Long> partialIds = partialResults.stream().map(Doctor::getId).toList();
+        assertThat(partialIds).contains(cardioApproved.getId());
+        assertThat(partialIds).doesNotContain(
+                dermaApproved.getId(),
+                cardioPending.getId(),
+                cardioRejected.getId(),
+                cardioInactive.getId(),
+                cardioDisabled.getId());
+
+        assertThat(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "NonExistentSpecialty-" + suffix)).isEmpty();
+        assertThat(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "")).isEmpty();
+        assertThat(doctorRepository.searchApprovedAndActiveDoctorsBySpecialization(
+                DoctorStatus.APPROVED, "   ")).isEmpty();
+    }
+
     private Doctor persistDoctor(String fullName, String email, DoctorStatus status, boolean active, boolean enabled) {
+        return persistDoctorWithSpecialization(fullName, email, "Dermatology", status, active, enabled);
+    }
+
+    private Doctor persistDoctorWithSpecialization(String fullName, String email, String specialization,
+                                                   DoctorStatus status, boolean active, boolean enabled) {
         User user = new User();
         user.setFullName(fullName);
         user.setEmail(email);
@@ -64,7 +127,7 @@ class DoctorRepositoryIntegrationTest {
 
         Doctor doctor = new Doctor();
         doctor.setUser(savedUser);
-        doctor.setSpecialization("Dermatology");
+        doctor.setSpecialization(specialization);
         doctor.setQualification("MBBS, MD");
         doctor.setExperience(5);
         doctor.setConsultationFee(new BigDecimal("500.00"));

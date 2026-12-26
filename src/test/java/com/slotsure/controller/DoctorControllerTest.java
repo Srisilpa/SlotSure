@@ -1,5 +1,7 @@
 package com.slotsure.controller;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -67,5 +69,46 @@ class DoctorControllerTest {
         mockMvc.perform(get("/api/doctors"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void searchDoctorsBySpecializationWithoutJwt_returnsMatchingDoctors() throws Exception {
+        DoctorResponse doctor = new DoctorResponse(
+                1L, "Dr. Asha Rao", "Cardiology", "MBBS, MD", 8, new BigDecimal("750.00"));
+        when(doctorService.searchDoctorsBySpecialization("Cardiology")).thenReturn(List.of(doctor));
+
+        mockMvc.perform(get("/api/doctors").param("specialization", "Cardiology"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].fullName").value("Dr. Asha Rao"))
+                .andExpect(jsonPath("$[0].specialization").value("Cardiology"))
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].password").doesNotExist())
+                .andExpect(jsonPath("$[0].status").doesNotExist())
+                .andExpect(jsonPath("$[0].active").doesNotExist());
+
+        verify(doctorService).searchDoctorsBySpecialization("Cardiology");
+        verify(doctorService, never()).getAllApprovedDoctors();
+    }
+
+    @Test
+    void searchDoctorsBySpecializationWithoutJwt_returnsEmptyArrayWhenNoMatch() throws Exception {
+        when(doctorService.searchDoctorsBySpecialization("Neurology")).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/doctors").param("specialization", "Neurology"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void searchDoctorsWithBlankSpecializationWithoutJwt_returnsEmptyArrayWithoutListingAll() throws Exception {
+        when(doctorService.searchDoctorsBySpecialization("   ")).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/doctors").param("specialization", "   "))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        verify(doctorService).searchDoctorsBySpecialization("   ");
+        verify(doctorService, never()).getAllApprovedDoctors();
     }
 }
