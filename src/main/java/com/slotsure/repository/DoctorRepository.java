@@ -56,4 +56,19 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
     List<Doctor> searchApprovedAndActiveDoctorsBySpecialization(
             @Param("status") DoctorStatus status,
             @Param("specialization") String specialization);
+
+    /**
+     * Retrieves an approved, active doctor by ID whose user account is enabled.
+     */
+    @Query("""
+        SELECT d FROM Doctor d
+        JOIN FETCH d.user
+        WHERE d.id = :id
+        AND d.status = :status
+        AND d.active = true
+        AND d.user.enabled = true
+        """)
+    Optional<Doctor> findApprovedAndActiveDoctorById(
+            @Param("id") Long id,
+            @Param("status") DoctorStatus status);
 }

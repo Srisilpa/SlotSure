@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.slotsure.dto.DoctorResponse;
+import com.slotsure.exception.ResourceNotFoundException;
 import com.slotsure.repository.DoctorRepository;
 import com.slotsure.security.DoctorAuthorizationManager;
 import com.slotsure.security.JwtAuthenticationFilter;
@@ -110,5 +111,36 @@ class DoctorControllerTest {
 
         verify(doctorService).searchDoctorsBySpecialization("   ");
         verify(doctorService, never()).getAllApprovedDoctors();
+    }
+
+    @Test
+    void getDoctorByIdWithoutJwt_returnsOkWithPublicDoctorFields() throws Exception {
+        DoctorResponse doctor = new DoctorResponse(
+                1L, "Dr. Test Kumar", "Cardiology", "MBBS, MD", 5, new BigDecimal("500.00"));
+        when(doctorService.getApprovedDoctorById(1L)).thenReturn(doctor);
+
+        mockMvc.perform(get("/api/doctors/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.fullName").value("Dr. Test Kumar"))
+                .andExpect(jsonPath("$.specialization").value("Cardiology"))
+                .andExpect(jsonPath("$.qualification").value("MBBS, MD"))
+                .andExpect(jsonPath("$.experience").value(5))
+                .andExpect(jsonPath("$.consultationFee").value(500.00))
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.status").doesNotExist())
+                .andExpect(jsonPath("$.active").doesNotExist());
+    }
+
+    @Test
+    void getDoctorByIdWithoutJwt_returnsNotFoundWhenDoctorMissingOrIneligible() throws Exception {
+        when(doctorService.getApprovedDoctorById(999L))
+                .thenThrow(new ResourceNotFoundException("Doctor not found with id: 999"));
+
+        mockMvc.perform(get("/api/doctors/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Doctor not found with id: 999"));
     }
 }

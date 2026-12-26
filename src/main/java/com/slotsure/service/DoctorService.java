@@ -3,6 +3,7 @@ package com.slotsure.service;
 import com.slotsure.dto.DoctorResponse;
 import com.slotsure.entity.Doctor;
 import com.slotsure.entity.DoctorStatus;
+import com.slotsure.exception.ResourceNotFoundException;
 import com.slotsure.repository.DoctorRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -49,6 +50,20 @@ public class DoctorService {
                 .filter(this::isPubliclyVisible)
                 .map(this::toDoctorResponse)
                 .toList();
+    }
+
+    /**
+     * Returns an approved, active, and enabled doctor's public profile by ID.
+     */
+    @Transactional(readOnly = true)
+    public DoctorResponse getApprovedDoctorById(Long doctorId) {
+        if (doctorId == null || doctorId <= 0) {
+            throw new ResourceNotFoundException("Doctor not found with id: " + doctorId);
+        }
+        return doctorRepository.findApprovedAndActiveDoctorById(doctorId, DoctorStatus.APPROVED)
+                .filter(this::isPubliclyVisible)
+                .map(this::toDoctorResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("Doctor not found with id: " + doctorId));
     }
 
     private boolean isPubliclyVisible(Doctor doctor) {

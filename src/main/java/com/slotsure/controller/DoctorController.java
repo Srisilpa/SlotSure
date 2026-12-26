@@ -5,6 +5,7 @@ import com.slotsure.service.DoctorService;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,5 +33,13 @@ public class DoctorController {
             return ResponseEntity.ok(doctorService.getAllApprovedDoctors());
         }
         return ResponseEntity.ok(doctorService.searchDoctorsBySpecialization(specialization));
+    }
+
+    /**
+     * Returns an individual approved, active, and enabled doctor's public profile.
+     */
+    @GetMapping("/{id}")
+    public ResponseEntity<DoctorResponse> getDoctorById(@PathVariable Long id) {
+        return ResponseEntity.ok(doctorService.getApprovedDoctorById(id));
     }
 }

@@ -110,6 +110,33 @@ class DoctorRepositoryIntegrationTest {
                 DoctorStatus.APPROVED, "   ")).isEmpty();
     }
 
+    @Test
+    void findApprovedAndActiveDoctorById_returnsOnlyApprovedActiveEnabledDoctor() {
+        String suffix = UUID.randomUUID().toString();
+
+        Doctor approved = persistDoctor("Dr. Approved " + suffix, "id-approved-" + suffix + "@slotsure.com",
+                DoctorStatus.APPROVED, true, true);
+        Doctor pending = persistDoctor("Dr. Pending " + suffix, "id-pending-" + suffix + "@slotsure.com",
+                DoctorStatus.PENDING, false, true);
+        Doctor rejected = persistDoctor("Dr. Rejected " + suffix, "id-rejected-" + suffix + "@slotsure.com",
+                DoctorStatus.REJECTED, false, true);
+        Doctor inactive = persistDoctor("Dr. Inactive " + suffix, "id-inactive-" + suffix + "@slotsure.com",
+                DoctorStatus.APPROVED, false, true);
+        Doctor disabled = persistDoctor("Dr. Disabled " + suffix, "id-disabled-" + suffix + "@slotsure.com",
+                DoctorStatus.APPROVED, true, false);
+
+        Doctor found = doctorRepository.findApprovedAndActiveDoctorById(approved.getId(), DoctorStatus.APPROVED)
+                .orElseThrow();
+        assertThat(found.getId()).isEqualTo(approved.getId());
+        assertThat(found.getUser().getFullName()).isEqualTo("Dr. Approved " + suffix);
+
+        assertThat(doctorRepository.findApprovedAndActiveDoctorById(pending.getId(), DoctorStatus.APPROVED)).isEmpty();
+        assertThat(doctorRepository.findApprovedAndActiveDoctorById(rejected.getId(), DoctorStatus.APPROVED)).isEmpty();
+        assertThat(doctorRepository.findApprovedAndActiveDoctorById(inactive.getId(), DoctorStatus.APPROVED)).isEmpty();
+        assertThat(doctorRepository.findApprovedAndActiveDoctorById(disabled.getId(), DoctorStatus.APPROVED)).isEmpty();
+        assertThat(doctorRepository.findApprovedAndActiveDoctorById(Long.MAX_VALUE, DoctorStatus.APPROVED)).isEmpty();
+    }
+
     private Doctor persistDoctor(String fullName, String email, DoctorStatus status, boolean active, boolean enabled) {
         return persistDoctorWithSpecialization(fullName, email, "Dermatology", status, active, enabled);
     }
