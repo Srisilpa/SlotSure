@@ -1,0 +1,52 @@
+package com.slotsure.service;
+
+import com.slotsure.dto.DoctorResponse;
+import com.slotsure.entity.Doctor;
+import com.slotsure.entity.DoctorStatus;
+import com.slotsure.repository.DoctorRepository;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Provides public read-only doctor listing operations.
+ */
+@Service
+public class DoctorService {
+
+    private final DoctorRepository doctorRepository;
+
+    public DoctorService(DoctorRepository doctorRepository) {
+        this.doctorRepository = doctorRepository;
+    }
+
+    /**
+     * Returns all approved, active doctors whose associated user accounts are enabled.
+     */
+    @Transactional(readOnly = true)
+    public List<DoctorResponse> getAllApprovedDoctors() {
+        return doctorRepository.findAllApprovedAndActiveDoctors(DoctorStatus.APPROVED)
+                .stream()
+                .filter(this::isPubliclyVisible)
+                .map(this::toDoctorResponse)
+                .toList();
+    }
+
+    private boolean isPubliclyVisible(Doctor doctor) {
+        return doctor.getStatus() == DoctorStatus.APPROVED
+                && doctor.isActive()
+                && doctor.getUser() != null
+                && doctor.getUser().isEnabled();
+    }
+
+    private DoctorResponse toDoctorResponse(Doctor doctor) {
+        return new DoctorResponse(
+                doctor.getId(),
+                doctor.getUser().getFullName(),
+                doctor.getSpecialization(),
+                doctor.getQualification(),
+                doctor.getExperience(),
+                doctor.getConsultationFee()
+        );
+    }
+}

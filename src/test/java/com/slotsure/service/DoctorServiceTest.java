@@ -1,0 +1,87 @@
+package com.slotsure.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.slotsure.dto.DoctorResponse;
+import com.slotsure.entity.Doctor;
+import com.slotsure.entity.DoctorStatus;
+import com.slotsure.entity.Role;
+import com.slotsure.entity.User;
+import com.slotsure.repository.DoctorRepository;
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class DoctorServiceTest {
+
+    @Mock
+    private DoctorRepository doctorRepository;
+
+    private DoctorService doctorService;
+
+    @BeforeEach
+    void setUp() {
+        doctorService = new DoctorService(doctorRepository);
+    }
+
+    @Test
+    void getAllApprovedDoctors_returnsApprovedActiveEnabledDoctorsOnly() {
+        Doctor approved = createDoctor(1L, "Dr. Asha Rao", DoctorStatus.APPROVED, true, true);
+        Doctor pending = createDoctor(2L, "Dr. Pending", DoctorStatus.PENDING, false, true);
+        Doctor rejected = createDoctor(3L, "Dr. Rejected", DoctorStatus.REJECTED, false, true);
+        Doctor inactive = createDoctor(4L, "Dr. Inactive", DoctorStatus.APPROVED, false, true);
+        Doctor disabledUser = createDoctor(5L, "Dr. Disabled", DoctorStatus.APPROVED, true, false);
+
+        when(doctorRepository.findAllApprovedAndActiveDoctors(DoctorStatus.APPROVED))
+                .thenReturn(List.of(approved, pending, rejected, inactive, disabledUser));
+
+        List<DoctorResponse> responses = doctorService.getAllApprovedDoctors();
+
+        verify(doctorRepository).findAllApprovedAndActiveDoctors(DoctorStatus.APPROVED);
+        assertThat(responses).hasSize(1);
+        DoctorResponse result = responses.get(0);
+        assertThat(result.getId()).isEqualTo(1L);
+        assertThat(result.getFullName()).isEqualTo("Dr. Asha Rao");
+        assertThat(result.getSpecialization()).isEqualTo("Cardiology");
+        assertThat(result.getQualification()).isEqualTo("MBBS, MD");
+        assertThat(result.getExperience()).isEqualTo(8);
+        assertThat(result.getConsultationFee()).isEqualByComparingTo("750.00");
+    }
+
+    @Test
+    void getAllApprovedDoctors_returnsEmptyListWhenNoDoctorsAvailable() {
+        when(doctorRepository.findAllApprovedAndActiveDoctors(DoctorStatus.APPROVED)).thenReturn(List.of());
+
+        List<DoctorResponse> responses = doctorService.getAllApprovedDoctors();
+
+        assertThat(responses).isEmpty();
+    }
+
+    private Doctor createDoctor(Long id, String fullName, DoctorStatus status, boolean active, boolean enabled) {
+        User user = new User();
+        user.setId(id + 100);
+        user.setFullName(fullName);
+        user.setEmail("doc" + id + "@slotsure.com");
+        user.setPassword("$2a$10$secretHash");
+        user.setRole(Role.DOCTOR);
+        user.setEnabled(enabled);
+
+        Doctor doctor = new Doctor();
+        doctor.setId(id);
+        doctor.setUser(user);
+        doctor.setSpecialization("Cardiology");
+        doctor.setQualification("MBBS, MD");
+        doctor.setExperience(8);
+        doctor.setConsultationFee(new BigDecimal("750.00"));
+        doctor.setStatus(status);
+        doctor.setActive(active);
+        return doctor;
+    }
+}

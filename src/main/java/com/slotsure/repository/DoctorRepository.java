@@ -1,3 +1,4 @@
+
 package com.slotsure.repository;
 
 import com.slotsure.entity.Doctor;
@@ -9,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 /**
- * Repository for managing {@link Doctor} entities.
+ * Repository for managing Doctor entities.
  */
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
@@ -23,4 +24,18 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
     @Query("SELECT d FROM Doctor d JOIN FETCH d.user WHERE d.id = :id")
     Optional<Doctor> findByIdWithUser(@Param("id") Long id);
+
+    /**
+     * Retrieves all approved, active doctors whose user accounts are enabled.
+     */
+    @Query("""
+        SELECT d FROM Doctor d
+        JOIN FETCH d.user
+        WHERE d.status = :status
+        AND d.active = true
+        AND d.user.enabled = true
+        ORDER BY d.id ASC
+        """)
+    List<Doctor> findAllApprovedAndActiveDoctors(
+            @Param("status") DoctorStatus status);
 }
