@@ -48,391 +48,413 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @ExtendWith(MockitoExtension.class)
 class AppointmentServiceTest {
 
-    private static final String PATIENT_EMAIL = "patient@slotsure.com";
-
-    @Mock
-    private AppointmentRepository appointmentRepository;
-
-    @Mock
-    private PatientRepository patientRepository;
-
-    @Mock
-    private DoctorRepository doctorRepository;
-
-    @Mock
-    private DoctorAvailabilityRepository availabilityRepository;
-
-    private AppointmentService appointmentService;
-
-    private Patient patient;
-    private Doctor doctor;
-    private DoctorAvailability availability;
-
-    @BeforeEach
-    void setUp() {
-        appointmentService = new AppointmentService(
-                appointmentRepository,
-                patientRepository,
-                doctorRepository,
-                availabilityRepository
-        );
-
-        patient = createPatient();
-        doctor = createDoctor();
-        availability = createAvailability();
-
-        setPatientAuthentication();
-    }
-
-    @AfterEach
-    void tearDown() {
-        SecurityContextHolder.clearContext();
-    }
-
-    @Test
-    void bookAppointment_savesAppointmentAndReturnsResponse_whenRequestIsValid() {
-        AppointmentBookingRequest request = createRequest(
-                doctor.getId(),
-                LocalDate.now().plusDays(1),
-                LocalTime.of(9, 0)
-        );
-
-        stubValidBooking(request);
-
-        when(appointmentRepository
-                .existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(
-                        doctor.getId(),
-                        request.getAppointmentDate(),
-                        request.getStartTime(),
-                        AppointmentStatus.BOOKED))
-                .thenReturn(false);
-
-        when(appointmentRepository.saveAndFlush(any(Appointment.class)))
-                .thenAnswer(invocation -> {
-                    Appointment saved = invocation.getArgument(0);
-                    saved.setId(101L);
-                    saved.setCreatedAt(LocalDateTime.now());
-                    return saved;
-                });
-
-        AppointmentResponse response =
-                appointmentService.bookAppointment(request);
-
-        ArgumentCaptor<Appointment> appointmentCaptor =
-                ArgumentCaptor.forClass(Appointment.class);
-
-        verify(appointmentRepository).saveAndFlush(appointmentCaptor.capture());
-
-        Appointment savedAppointment = appointmentCaptor.getValue();
-
-        assertThat(savedAppointment.getPatient()).isSameAs(patient);
-        assertThat(savedAppointment.getDoctor()).isSameAs(doctor);
-        assertThat(savedAppointment.getAppointmentDate())
-                .isEqualTo(request.getAppointmentDate());
-        assertThat(savedAppointment.getStartTime())
-                .isEqualTo(LocalTime.of(9, 0));
-        assertThat(savedAppointment.getEndTime())
-                .isEqualTo(LocalTime.of(9, 30));
-        assertThat(savedAppointment.getStatus())
-                .isEqualTo(AppointmentStatus.BOOKED);
-        assertThat(savedAppointment.getConsultationFee())
-                .isEqualByComparingTo("750.00");
-
-        assertThat(response.getAppointmentId()).isEqualTo(101L);
-        assertThat(response.getDoctorId()).isEqualTo(1L);
-        assertThat(response.getDoctorName()).isEqualTo("Dr. Asha Rao");
-        assertThat(response.getSpecialization()).isEqualTo("Cardiology");
-        assertThat(response.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
-        assertThat(response.getConsultationFee())
-                .isEqualByComparingTo("750.00");
-        assertThat(response.getCreatedAt()).isNotNull();
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenRequestIsNull() {
-        assertThatThrownBy(() -> appointmentService.bookAppointment(null))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("Booking request is required");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenDoctorIdIsInvalid() {
-        AppointmentBookingRequest request = createRequest(
-                0L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("Valid doctor ID is required");
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenAppointmentDateIsMissing() {
-        AppointmentBookingRequest request = createRequest(
-                1L, null, LocalTime.of(9, 0));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("Appointment date is required");
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenStartTimeIsMissing() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), null);
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("Appointment start time is required");
-    }
-
-    @Test
-    void bookAppointment_throwsAccessDenied_whenUserIsNotAuthenticated() {
-        SecurityContextHolder.clearContext();
-
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(AccessDeniedException.class);
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsAccessDenied_whenUserIsNotPatient() {
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        "doctor@slotsure.com",
-                        "token",
-                        List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))
-                )
-        );
-
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(AccessDeniedException.class);
-
-        verify(patientRepository, never()).findByUserEmail(any());
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsResourceNotFound_whenPatientProfileDoesNotExist() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
-                .thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining("Patient profile not found");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsResourceNotFound_whenDoctorIsNotAvailable() {
-        AppointmentBookingRequest request = createRequest(
-                999L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+	private static final String PATIENT_EMAIL = "patient@slotsure.com";
 
-        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
-                .thenReturn(Optional.of(patient));
-
-        when(doctorRepository.findApprovedAndActiveDoctorById(
-                999L, DoctorStatus.APPROVED))
-                .thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining("Doctor not found");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenAppointmentDateIsInPast() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().minusDays(1), LocalTime.of(9, 0));
-
-        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
-                .thenReturn(Optional.of(patient));
-
-        when(doctorRepository.findApprovedAndActiveDoctorById(
-                1L, DoctorStatus.APPROVED))
-                .thenReturn(Optional.of(doctor));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("past dates");
-
-        verify(availabilityRepository, never())
-                .findAndLockByDoctorIdAndAvailableDate(any(), any());
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenDoctorHasNoAvailability() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        stubPatientAndDoctor();
-
-        when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(
-                1L, request.getAppointmentDate()))
-                .thenReturn(List.of());
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("not available");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenRequestedTimeIsNotAValidSlot() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 15));
-
-        stubPatientAndDoctor();
-
-        when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(
-                1L, request.getAppointmentDate()))
-                .thenReturn(List.of(availability));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("not a valid appointment slot");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsBadRequest_whenRequestedTimeHasAlreadyPassedToday() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now(), LocalTime.MIDNIGHT);
-
-        stubPatientAndDoctor();
-
-        availability.setStartTime(LocalTime.MIDNIGHT);
-        availability.setEndTime(LocalTime.of(1, 0));
-
-        when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(
-                1L, request.getAppointmentDate()))
-                .thenReturn(List.of(availability));
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("past time");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    @Test
-    void bookAppointment_throwsConflict_whenSlotIsAlreadyBooked() {
-        AppointmentBookingRequest request = createRequest(
-                1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
-
-        stubValidBooking(request);
-
-        when(appointmentRepository
-                .existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(
-                        1L,
-                        request.getAppointmentDate(),
-                        request.getStartTime(),
-                        AppointmentStatus.BOOKED))
-                .thenReturn(true);
-
-        assertThatThrownBy(() -> appointmentService.bookAppointment(request))
-                .isInstanceOf(ConflictException.class)
-                .hasMessageContaining("already been booked");
-
-        verify(appointmentRepository, never()).save(any());
-    }
-
-    private void stubValidBooking(AppointmentBookingRequest request) {
-        stubPatientAndDoctor();
-
-        when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(
-                doctor.getId(), request.getAppointmentDate()))
-                .thenReturn(List.of(availability));
-    }
-
-    private void stubPatientAndDoctor() {
-        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
-                .thenReturn(Optional.of(patient));
-
-        when(doctorRepository.findApprovedAndActiveDoctorById(
-                doctor.getId(), DoctorStatus.APPROVED))
-                .thenReturn(Optional.of(doctor));
-    }
-
-    private void setPatientAuthentication() {
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        PATIENT_EMAIL,
-                        "token",
-                        List.of(new SimpleGrantedAuthority("ROLE_PATIENT"))
-                )
-        );
-    }
-
-    private AppointmentBookingRequest createRequest(
-            Long doctorId, LocalDate date, LocalTime startTime) {
-
-        AppointmentBookingRequest request = new AppointmentBookingRequest();
-        request.setDoctorId(doctorId);
-        request.setAppointmentDate(date);
-        request.setStartTime(startTime);
-        return request;
-    }
-
-    private Patient createPatient() {
-        User user = new User();
-        user.setId(101L);
-        user.setFullName("Test Patient");
-        user.setEmail(PATIENT_EMAIL);
-        user.setRole(Role.PATIENT);
-        user.setEnabled(true);
-
-        Patient result = new Patient();
-        result.setId(10L);
-        result.setUser(user);
-        return result;
-    }
-
-    private Doctor createDoctor() {
-        User user = new User();
-        user.setId(201L);
-        user.setFullName("Dr. Asha Rao");
-        user.setEmail("doctor@slotsure.com");
-        user.setRole(Role.DOCTOR);
-        user.setEnabled(true);
-
-        Doctor result = new Doctor();
-        result.setId(1L);
-        result.setUser(user);
-        result.setSpecialization("Cardiology");
-        result.setQualification("MBBS, MD");
-        result.setExperience(8);
-        result.setConsultationFee(new BigDecimal("750.00"));
-        result.setStatus(DoctorStatus.APPROVED);
-        result.setActive(true);
-        return result;
-    }
-
-    private DoctorAvailability createAvailability() {
-        DoctorAvailability result = new DoctorAvailability();
-        result.setId(1L);
-        result.setDoctor(doctor);
-        result.setAvailableDate(LocalDate.now().plusDays(1));
-        result.setStartTime(LocalTime.of(9, 0));
-        result.setEndTime(LocalTime.of(12, 0));
-        result.setSlotDurationMinutes(30);
-        return result;
-    }
+	@Mock
+	private AppointmentRepository appointmentRepository;
+
+	@Mock
+	private PatientRepository patientRepository;
+
+	@Mock
+	private DoctorRepository doctorRepository;
+
+	@Mock
+	private DoctorAvailabilityRepository availabilityRepository;
+
+	private AppointmentService appointmentService;
+
+	private Patient patient;
+	private Doctor doctor;
+	private DoctorAvailability availability;
+
+	@BeforeEach
+	void setUp() {
+		appointmentService = new AppointmentService(appointmentRepository, patientRepository, doctorRepository,
+				availabilityRepository);
+
+		patient = createPatient();
+		doctor = createDoctor();
+		availability = createAvailability();
+
+		setPatientAuthentication();
+	}
+
+	@AfterEach
+	void tearDown() {
+		SecurityContextHolder.clearContext();
+	}
+
+	@Test
+	void bookAppointment_savesAppointmentAndReturnsResponse_whenRequestIsValid() {
+		AppointmentBookingRequest request = createRequest(doctor.getId(), LocalDate.now().plusDays(1),
+				LocalTime.of(9, 0));
+
+		stubValidBooking(request);
+
+		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(doctor.getId(),
+				request.getAppointmentDate(), request.getStartTime(), AppointmentStatus.BOOKED)).thenReturn(false);
+
+		when(appointmentRepository.saveAndFlush(any(Appointment.class))).thenAnswer(invocation -> {
+			Appointment saved = invocation.getArgument(0);
+			saved.setId(101L);
+			saved.setCreatedAt(LocalDateTime.now());
+			return saved;
+		});
+
+		AppointmentResponse response = appointmentService.bookAppointment(request);
+
+		ArgumentCaptor<Appointment> appointmentCaptor = ArgumentCaptor.forClass(Appointment.class);
+
+		verify(appointmentRepository).saveAndFlush(appointmentCaptor.capture());
+
+		Appointment savedAppointment = appointmentCaptor.getValue();
+
+		assertThat(savedAppointment.getPatient()).isSameAs(patient);
+		assertThat(savedAppointment.getDoctor()).isSameAs(doctor);
+		assertThat(savedAppointment.getAppointmentDate()).isEqualTo(request.getAppointmentDate());
+		assertThat(savedAppointment.getStartTime()).isEqualTo(LocalTime.of(9, 0));
+		assertThat(savedAppointment.getEndTime()).isEqualTo(LocalTime.of(9, 30));
+		assertThat(savedAppointment.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
+		assertThat(savedAppointment.getConsultationFee()).isEqualByComparingTo("750.00");
+
+		assertThat(response.getAppointmentId()).isEqualTo(101L);
+		assertThat(response.getDoctorId()).isEqualTo(1L);
+		assertThat(response.getDoctorName()).isEqualTo("Dr. Asha Rao");
+		assertThat(response.getSpecialization()).isEqualTo("Cardiology");
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
+		assertThat(response.getConsultationFee()).isEqualByComparingTo("750.00");
+		assertThat(response.getCreatedAt()).isNotNull();
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenRequestIsNull() {
+		assertThatThrownBy(() -> appointmentService.bookAppointment(null)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Booking request is required");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenDoctorIdIsInvalid() {
+		AppointmentBookingRequest request = createRequest(0L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Valid doctor ID is required");
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenAppointmentDateIsMissing() {
+		AppointmentBookingRequest request = createRequest(1L, null, LocalTime.of(9, 0));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Appointment date is required");
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenStartTimeIsMissing() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), null);
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Appointment start time is required");
+	}
+
+	@Test
+	void bookAppointment_throwsAccessDenied_whenUserIsNotAuthenticated() {
+		SecurityContextHolder.clearContext();
+
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(AccessDeniedException.class);
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsAccessDenied_whenUserIsNotPatient() {
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"doctor@slotsure.com", "token", List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))));
+
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(AccessDeniedException.class);
+
+		verify(patientRepository, never()).findByUserEmail(any());
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsResourceNotFound_whenPatientProfileDoesNotExist() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Patient profile not found");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsResourceNotFound_whenDoctorIsNotAvailable() {
+		AppointmentBookingRequest request = createRequest(999L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(doctorRepository.findApprovedAndActiveDoctorById(999L, DoctorStatus.APPROVED))
+				.thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Doctor not found");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenAppointmentDateIsInPast() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().minusDays(1), LocalTime.of(9, 0));
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(doctorRepository.findApprovedAndActiveDoctorById(1L, DoctorStatus.APPROVED))
+				.thenReturn(Optional.of(doctor));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("past dates");
+
+		verify(availabilityRepository, never()).findAndLockByDoctorIdAndAvailableDate(any(), any());
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenDoctorHasNoAvailability() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		stubPatientAndDoctor();
+
+		when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(1L, request.getAppointmentDate()))
+				.thenReturn(List.of());
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("not available");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenRequestedTimeIsNotAValidSlot() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 15));
+
+		stubPatientAndDoctor();
+
+		when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(1L, request.getAppointmentDate()))
+				.thenReturn(List.of(availability));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("not a valid appointment slot");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsBadRequest_whenRequestedTimeHasAlreadyPassedToday() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now(), LocalTime.MIDNIGHT);
+
+		stubPatientAndDoctor();
+
+		availability.setStartTime(LocalTime.MIDNIGHT);
+		availability.setEndTime(LocalTime.of(1, 0));
+
+		when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(1L, request.getAppointmentDate()))
+				.thenReturn(List.of(availability));
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("past time");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void bookAppointment_throwsConflict_whenSlotIsAlreadyBooked() {
+		AppointmentBookingRequest request = createRequest(1L, LocalDate.now().plusDays(1), LocalTime.of(9, 0));
+
+		stubValidBooking(request);
+
+		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(1L,
+				request.getAppointmentDate(), request.getStartTime(), AppointmentStatus.BOOKED)).thenReturn(true);
+
+		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(ConflictException.class)
+				.hasMessageContaining("already been booked");
+
+		verify(appointmentRepository, never()).save(any());
+	}
+
+	@Test
+	void getMyAppointments_returnsAppointmentsBelongingToAuthenticatedPatient() {
+		Appointment appointment = createAppointment();
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L))
+				.thenReturn(List.of(appointment));
+
+		List<AppointmentResponse> responses = appointmentService.getMyAppointments(null);
+
+		assertThat(responses).hasSize(1);
+
+		AppointmentResponse response = responses.get(0);
+
+		assertThat(response.getAppointmentId()).isEqualTo(501L);
+		assertThat(response.getDoctorId()).isEqualTo(1L);
+		assertThat(response.getDoctorName()).isEqualTo("Dr. Asha Rao");
+		assertThat(response.getSpecialization()).isEqualTo("Cardiology");
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
+
+		verify(appointmentRepository).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L);
+	}
+	@Test
+	void getMyAppointments_filtersAppointmentsByStatus_whenStatusIsProvided() {
+	    Appointment appointment = createAppointment();
+
+	    when(patientRepository.findByUserEmail(PATIENT_EMAIL))
+	            .thenReturn(Optional.of(patient));
+
+	    when(appointmentRepository
+	            .findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(
+	                    10L, AppointmentStatus.BOOKED))
+	            .thenReturn(List.of(appointment));
+
+	    List<AppointmentResponse> responses =
+	            appointmentService.getMyAppointments(AppointmentStatus.BOOKED);
+
+	    assertThat(responses).hasSize(1);
+	    assertThat(responses.get(0).getStatus())
+	            .isEqualTo(AppointmentStatus.BOOKED);
+
+	    verify(appointmentRepository)
+	            .findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(
+	                    10L, AppointmentStatus.BOOKED);
+
+	    verify(appointmentRepository, never())
+	            .findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L);
+	}
+
+	@Test
+	void getMyAppointments_returnsEmptyList_whenPatientHasNoAppointments() {
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L)).thenReturn(List.of());
+
+		List<AppointmentResponse> responses = appointmentService.getMyAppointments(null);
+
+		assertThat(responses).isEmpty();
+	}
+
+	@Test
+	void getMyAppointments_throwsAccessDenied_whenUserIsNotAuthenticated() {
+		SecurityContextHolder.clearContext();
+
+		assertThatThrownBy(() -> appointmentService.getMyAppointments(null)).isInstanceOf(AccessDeniedException.class);
+
+		verify(patientRepository, never()).findByUserEmail(any());
+		verify(appointmentRepository, never()).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(any());
+	}
+
+	@Test
+	void getMyAppointments_throwsResourceNotFound_whenPatientProfileDoesNotExist() {
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.getMyAppointments(null)).isInstanceOf(ResourceNotFoundException.class)
+				.hasMessageContaining("Patient profile not found");
+
+		verify(appointmentRepository, never()).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(any());
+	}
+
+	private Appointment createAppointment() {
+		Appointment result = new Appointment();
+		result.setId(501L);
+		result.setPatient(patient);
+		result.setDoctor(doctor);
+		result.setAppointmentDate(LocalDate.now().plusDays(1));
+		result.setStartTime(LocalTime.of(9, 0));
+		result.setEndTime(LocalTime.of(9, 30));
+		result.setStatus(AppointmentStatus.BOOKED);
+		result.setConsultationFee(new BigDecimal("750.00"));
+		result.setCreatedAt(LocalDateTime.now());
+
+		return result;
+	}
+
+	private void stubValidBooking(AppointmentBookingRequest request) {
+		stubPatientAndDoctor();
+
+		when(availabilityRepository.findAndLockByDoctorIdAndAvailableDate(doctor.getId(), request.getAppointmentDate()))
+				.thenReturn(List.of(availability));
+	}
+
+	private void stubPatientAndDoctor() {
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(doctorRepository.findApprovedAndActiveDoctorById(doctor.getId(), DoctorStatus.APPROVED))
+				.thenReturn(Optional.of(doctor));
+	}
+
+	private void setPatientAuthentication() {
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(PATIENT_EMAIL,
+				"token", List.of(new SimpleGrantedAuthority("ROLE_PATIENT"))));
+	}
+
+	private AppointmentBookingRequest createRequest(Long doctorId, LocalDate date, LocalTime startTime) {
+
+		AppointmentBookingRequest request = new AppointmentBookingRequest();
+		request.setDoctorId(doctorId);
+		request.setAppointmentDate(date);
+		request.setStartTime(startTime);
+		return request;
+	}
+
+	private Patient createPatient() {
+		User user = new User();
+		user.setId(101L);
+		user.setFullName("Test Patient");
+		user.setEmail(PATIENT_EMAIL);
+		user.setRole(Role.PATIENT);
+		user.setEnabled(true);
+
+		Patient result = new Patient();
+		result.setId(10L);
+		result.setUser(user);
+		return result;
+	}
+
+	private Doctor createDoctor() {
+		User user = new User();
+		user.setId(201L);
+		user.setFullName("Dr. Asha Rao");
+		user.setEmail("doctor@slotsure.com");
+		user.setRole(Role.DOCTOR);
+		user.setEnabled(true);
+
+		Doctor result = new Doctor();
+		result.setId(1L);
+		result.setUser(user);
+		result.setSpecialization("Cardiology");
+		result.setQualification("MBBS, MD");
+		result.setExperience(8);
+		result.setConsultationFee(new BigDecimal("750.00"));
+		result.setStatus(DoctorStatus.APPROVED);
+		result.setActive(true);
+		return result;
+	}
+
+	private DoctorAvailability createAvailability() {
+		DoctorAvailability result = new DoctorAvailability();
+		result.setId(1L);
+		result.setDoctor(doctor);
+		result.setAvailableDate(LocalDate.now().plusDays(1));
+		result.setStartTime(LocalTime.of(9, 0));
+		result.setEndTime(LocalTime.of(12, 0));
+		result.setSlotDurationMinutes(30);
+		return result;
+	}
 }

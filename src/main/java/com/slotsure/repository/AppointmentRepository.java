@@ -1,6 +1,8 @@
 
 package com.slotsure.repository;
 
+import java.util.List;
+
 import com.slotsure.entity.Appointment;
 import com.slotsure.entity.AppointmentStatus;
 import java.time.LocalDate;
@@ -12,14 +14,23 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
 
-    /**
-     * Checks whether a doctor already has a booked appointment
-     * for the specified date and start time.
-     */
-    boolean existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(
-            Long doctorId,
-            LocalDate appointmentDate,
-            LocalTime startTime,
-            AppointmentStatus status
-    );
+	/**
+	 * Checks whether a doctor already has a booked appointment for the specified
+	 * date and start time.
+	 */
+	boolean existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(Long doctorId, LocalDate appointmentDate,
+			LocalTime startTime, AppointmentStatus status);
+
+	/**
+	 * Retrieves all appointments belonging to a patient, ordered by appointment
+	 * date and start time.
+	 */
+	List<Appointment> findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(Long patientId);
+
+	/**
+	 * Retrieves appointments belonging to a patient with a specific status, ordered
+	 * by appointment date and start time.
+	 */
+	List<Appointment> findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(Long patientId,
+			AppointmentStatus status);
 }
