@@ -60,7 +60,12 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/doctors", "/api/doctors/*").permitAll()
+                .requestMatchers(
+                	    HttpMethod.GET,
+                	    "/api/doctors/*/availability/**",
+                	    "/api/doctors",
+                	    "/api/doctors/*"
+                	).permitAll()                
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/doctor/**").access(doctorAuthorizationManager)
                 .anyRequest().authenticated()
