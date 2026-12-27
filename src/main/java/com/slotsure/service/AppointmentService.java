@@ -1,0 +1,244 @@
+
+package com.slotsure.service;
+
+import com.slotsure.dto.AppointmentBookingRequest;
+import com.slotsure.dto.AppointmentResponse;
+import com.slotsure.entity.Appointment;
+import com.slotsure.entity.AppointmentStatus;
+import com.slotsure.entity.Doctor;
+import com.slotsure.entity.DoctorAvailability;
+import com.slotsure.entity.DoctorStatus;
+import com.slotsure.entity.Patient;
+import com.slotsure.exception.BadRequestException;
+import com.slotsure.exception.ConflictException;
+import com.slotsure.exception.ResourceNotFoundException;
+import com.slotsure.repository.AppointmentRepository;
+import com.slotsure.repository.DoctorAvailabilityRepository;
+import com.slotsure.repository.DoctorRepository;
+import com.slotsure.repository.PatientRepository;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AppointmentService {
+
+    private final AppointmentRepository appointmentRepository;
+    private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
+    private final DoctorAvailabilityRepository availabilityRepository;
+
+    public AppointmentService(
+            AppointmentRepository appointmentRepository,
+            PatientRepository patientRepository,
+            DoctorRepository doctorRepository,
+            DoctorAvailabilityRepository availabilityRepository) {
+
+        this.appointmentRepository = appointmentRepository;
+        this.patientRepository = patientRepository;
+        this.doctorRepository = doctorRepository;
+        this.availabilityRepository = availabilityRepository;
+    }
+
+    /**
+     * Books an appointment for the currently authenticated patient.
+     */
+    @Transactional
+    public AppointmentResponse bookAppointment(
+            AppointmentBookingRequest request) {
+
+        if (request == null) {
+            throw new BadRequestException("Booking request is required");
+        }
+
+        if (request.getDoctorId() == null || request.getDoctorId() <= 0) {
+            throw new BadRequestException("Valid doctor ID is required");
+        }
+
+        if (request.getAppointmentDate() == null) {
+            throw new BadRequestException("Appointment date is required");
+        }
+
+        if (request.getStartTime() == null) {
+            throw new BadRequestException("Appointment start time is required");
+        }
+
+        // Capture the current date and time once.
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalTime currentTime = now.toLocalTime();
+
+        // Identify the authenticated patient.
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication.getAuthorities().stream()
+                    .noneMatch(authority ->
+                        authority.getAuthority().equals("ROLE_PATIENT"))) {
+
+            throw new AccessDeniedException(
+                    "Only authenticated patients can book appointments");
+        }
+
+        String email = authentication.getName();
+
+        Patient patient = patientRepository.findByUserEmail(email)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Patient profile not found"));
+
+        // Verify that the doctor is publicly available.
+        Doctor doctor = doctorRepository
+                .findApprovedAndActiveDoctorById(
+                        request.getDoctorId(), DoctorStatus.APPROVED)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Doctor not found"));
+
+        // Reject past appointment dates.
+        LocalDate appointmentDate = request.getAppointmentDate();
+
+        if (appointmentDate.isBefore(today)) {
+            throw new BadRequestException(
+                    "Appointments cannot be booked for past dates");
+        }
+
+        /*
+         * Lock all availability records belonging to this doctor
+         * on the selected date.
+         */
+        List<DoctorAvailability> availabilities =
+                availabilityRepository.findAndLockByDoctorIdAndAvailableDate(
+                        doctor.getId(), appointmentDate);
+
+        if (availabilities.isEmpty()) {
+            throw new BadRequestException(
+                    "Doctor is not available on the selected date");
+        }
+
+        // Verify that the requested start time is a valid generated slot.
+        LocalTime requestedStart = request.getStartTime();
+        LocalTime requestedEnd = null;
+
+        for (DoctorAvailability availability : availabilities) {
+
+            LocalTime currentSlotTime = availability.getStartTime();
+            LocalTime availabilityEnd = availability.getEndTime();
+
+            int duration = availability.getSlotDurationMinutes();
+
+            while (true) {
+
+                LocalTime slotEnd = currentSlotTime.plusMinutes(duration);
+
+                if (slotEnd.isAfter(availabilityEnd)) {
+                    break;
+                }
+
+                if (currentSlotTime.equals(requestedStart)) {
+                    requestedEnd = slotEnd;
+                    break;
+                }
+
+                currentSlotTime = slotEnd;
+            }
+
+            if (requestedEnd != null) {
+                break;
+            }
+        }
+
+        if (requestedEnd == null) {
+            throw new BadRequestException(
+                    "Selected time is not a valid appointment slot");
+        }
+
+        // Reject slots that have already passed today.
+        if (appointmentDate.equals(today)
+                && !requestedStart.isAfter(currentTime)) {
+
+            throw new BadRequestException(
+                    "Cannot book an appointment for a past time");
+        }
+
+        // Check whether another patient has already booked this slot.
+        boolean alreadyBooked =
+                appointmentRepository
+                    .existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(
+                            doctor.getId(),
+                            appointmentDate,
+                            requestedStart,
+                            AppointmentStatus.BOOKED);
+
+        if (alreadyBooked) {
+            throw new ConflictException(
+                    "This appointment slot has already been booked");
+        }
+
+        // Create and save the appointment.
+        Appointment appointment = new Appointment();
+
+        appointment.setPatient(patient);
+        appointment.setDoctor(doctor);
+        appointment.setAppointmentDate(appointmentDate);
+        appointment.setStartTime(requestedStart);
+        appointment.setEndTime(requestedEnd);
+        appointment.setStatus(AppointmentStatus.BOOKED);
+        appointment.setConsultationFee(doctor.getConsultationFee());
+
+        Appointment savedAppointment;
+
+        try {
+            savedAppointment =
+                    appointmentRepository.saveAndFlush(appointment);
+
+        } catch (DataIntegrityViolationException ex) {
+
+            Throwable cause = ex;
+
+            while (cause != null) {
+
+                if (cause instanceof ConstraintViolationException constraintException) {
+
+                    if ("uk_doctor_booked_slot".equalsIgnoreCase(
+                            constraintException.getConstraintName())) {
+
+                        throw new ConflictException(
+                                "This appointment slot has already been booked");
+                    }
+
+                    break;
+                }
+
+                cause = cause.getCause();
+            }
+
+            throw ex;
+        }
+
+        // Return appointment details.
+        return new AppointmentResponse(
+                savedAppointment.getId(),
+                doctor.getId(),
+                doctor.getUser().getFullName(),
+                doctor.getSpecialization(),
+                savedAppointment.getAppointmentDate(),
+                savedAppointment.getStartTime(),
+                savedAppointment.getEndTime(),
+                savedAppointment.getStatus(),
+                savedAppointment.getConsultationFee(),
+                savedAppointment.getCreatedAt()
+        );
+    }
+}

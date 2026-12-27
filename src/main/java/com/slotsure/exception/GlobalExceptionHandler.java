@@ -1,9 +1,11 @@
 package com.slotsure.exception;
 
 import com.slotsure.dto.ApiErrorResponse;
+
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -20,8 +22,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorResponse> handleValidationErrors(MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiErrorResponse> handleValidationErrors(
+            MethodArgumentNotValidException ex) {
+
         Map<String, String> fieldErrors = new LinkedHashMap<>();
+
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
         }
@@ -33,11 +38,14 @@ public class GlobalExceptionHandler {
                 "Validation failed",
                 fieldErrors
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
     @ExceptionHandler(DuplicateEmailException.class)
-    public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(DuplicateEmailException ex) {
+    public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(
+            DuplicateEmailException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.CONFLICT.value(),
@@ -45,11 +53,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
     @ExceptionHandler(BadRequestException.class)
-    public ResponseEntity<ApiErrorResponse> handleBadRequest(BadRequestException ex) {
+    public ResponseEntity<ApiErrorResponse> handleBadRequest(
+            BadRequestException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -57,11 +68,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 ex.getFieldErrors().isEmpty() ? null : ex.getFieldErrors()
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
-    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
+    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(
+            InvalidCredentialsException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.UNAUTHORIZED.value(),
@@ -69,11 +83,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
     }
 
     @ExceptionHandler(AccountStatusException.class)
-    public ResponseEntity<ApiErrorResponse> handleAccountStatus(AccountStatusException ex) {
+    public ResponseEntity<ApiErrorResponse> handleAccountStatus(
+            AccountStatusException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.FORBIDDEN.value(),
@@ -81,11 +98,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleResourceNotFound(ResourceNotFoundException ex) {
+    public ResponseEntity<ApiErrorResponse> handleResourceNotFound(
+            ResourceNotFoundException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.NOT_FOUND.value(),
@@ -93,11 +113,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
     }
 
     @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex) {
+    public ResponseEntity<ApiErrorResponse> handleConflict(
+            ConflictException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.CONFLICT.value(),
@@ -105,11 +128,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
     }
 
     @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
+    public ResponseEntity<ApiErrorResponse> handleForbidden(
+            ForbiddenException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.FORBIDDEN.value(),
@@ -117,11 +143,14 @@ public class GlobalExceptionHandler {
                 ex.getMessage(),
                 null
         );
+
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -129,11 +158,14 @@ public class GlobalExceptionHandler {
                 "Invalid value for parameter '" + ex.getName() + "'",
                 null
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
+    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(
+            HttpMessageNotReadableException ex) {
+
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -141,6 +173,7 @@ public class GlobalExceptionHandler {
                 "Invalid request payload",
                 null
         );
+
         return ResponseEntity.badRequest().body(response);
     }
 }
