@@ -16,6 +16,7 @@ import com.slotsure.repository.AppointmentRepository;
 import com.slotsure.repository.DoctorAvailabilityRepository;
 import com.slotsure.repository.DoctorRepository;
 import com.slotsure.repository.PatientRepository;
+import com.slotsure.dto.DoctorAppointmentResponse;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -291,5 +292,36 @@ public class AppointmentService {
 				doctor.getSpecialization(), savedAppointment.getAppointmentDate(), savedAppointment.getStartTime(),
 				savedAppointment.getEndTime(), savedAppointment.getStatus(), savedAppointment.getConsultationFee(),
 				savedAppointment.getCreatedAt());
+	}
+
+	/**
+	 * Retrieves appointments belonging to the currently authenticated doctor.
+	 */
+	@Transactional(readOnly = true)
+	public List<DoctorAppointmentResponse> getDoctorAppointments() {
+
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+		if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities().stream()
+				.noneMatch(authority -> authority.getAuthority().equals("ROLE_DOCTOR"))) {
+
+			throw new AccessDeniedException("Only authenticated doctors can view appointments");
+		}
+
+		String email = authentication.getName();
+
+		Doctor doctor = doctorRepository.findWithUserByUserEmail(email)
+				.orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
+
+		List<Appointment> appointments = appointmentRepository
+				.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(doctor.getId());
+
+		return appointments.stream()
+				.map(appointment -> new DoctorAppointmentResponse(appointment.getId(), appointment.getPatient().getId(),
+						appointment.getPatient().getUser().getFullName(), appointment.getPatient().getUser().getEmail(),
+						appointment.getPatient().getPhoneNumber(), appointment.getAppointmentDate(),
+						appointment.getStartTime(), appointment.getEndTime(), appointment.getStatus(),
+						appointment.getConsultationFee(), appointment.getCreatedAt()))
+				.toList();
 	}
 }
