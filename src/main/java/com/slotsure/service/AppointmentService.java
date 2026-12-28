@@ -296,9 +296,10 @@ public class AppointmentService {
 
 	/**
 	 * Retrieves appointments belonging to the currently authenticated doctor.
+	 * Optionally filters appointments by date.
 	 */
 	@Transactional(readOnly = true)
-	public List<DoctorAppointmentResponse> getDoctorAppointments() {
+	public List<DoctorAppointmentResponse> getDoctorAppointments(LocalDate date) {
 
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -313,8 +314,14 @@ public class AppointmentService {
 		Doctor doctor = doctorRepository.findWithUserByUserEmail(email)
 				.orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
 
-		List<Appointment> appointments = appointmentRepository
-				.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(doctor.getId());
+		List<Appointment> appointments;
+
+		if (date == null) {
+			appointments = appointmentRepository.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(doctor.getId());
+		} else {
+			appointments = appointmentRepository.findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(doctor.getId(),
+					date);
+		}
 
 		return appointments.stream()
 				.map(appointment -> new DoctorAppointmentResponse(appointment.getId(), appointment.getPatient().getId(),

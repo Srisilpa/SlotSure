@@ -485,7 +485,7 @@ class AppointmentServiceTest {
 		when(appointmentRepository.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(1L))
 				.thenReturn(List.of(appointment));
 
-		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments();
+		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments(null);
 
 		assertThat(responses).hasSize(1);
 
@@ -514,7 +514,7 @@ class AppointmentServiceTest {
 
 		when(appointmentRepository.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(1L)).thenReturn(List.of());
 
-		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments();
+		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments(null);
 
 		assertThat(responses).isEmpty();
 	}
@@ -522,7 +522,8 @@ class AppointmentServiceTest {
 	@Test
 	void getDoctorAppointments_throwsAccessDenied_whenUserIsNotDoctor() {
 
-		assertThatThrownBy(() -> appointmentService.getDoctorAppointments()).isInstanceOf(AccessDeniedException.class);
+		assertThatThrownBy(() -> appointmentService.getDoctorAppointments(null))
+				.isInstanceOf(AccessDeniedException.class);
 
 		verify(doctorRepository, never()).findWithUserByUserEmail(any());
 		verify(appointmentRepository, never()).findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(any());
@@ -536,10 +537,56 @@ class AppointmentServiceTest {
 
 		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> appointmentService.getDoctorAppointments())
+		assertThatThrownBy(() -> appointmentService.getDoctorAppointments(null))
 				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Doctor profile not found");
 
 		verify(appointmentRepository, never()).findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(any());
+	}
+
+	@Test
+	void getDoctorAppointments_filtersAppointmentsByDate_whenDateIsProvided() {
+
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"doctor@slotsure.com", "token", List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))));
+
+		LocalDate appointmentDate = LocalDate.now().plusDays(1);
+
+		Appointment appointment = createAppointment();
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(1L, appointmentDate))
+				.thenReturn(List.of(appointment));
+
+		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments(appointmentDate);
+
+		assertThat(responses).hasSize(1);
+		assertThat(responses.get(0).getAppointmentId()).isEqualTo(501L);
+		assertThat(responses.get(0).getAppointmentDate()).isEqualTo(appointmentDate);
+
+		verify(appointmentRepository).findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(1L, appointmentDate);
+
+		verify(appointmentRepository, never()).findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(1L);
+	}
+
+	@Test
+	void getDoctorAppointments_returnsEmptyList_whenNoAppointmentsExistOnSelectedDate() {
+
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+				"doctor@slotsure.com", "token", List.of(new SimpleGrantedAuthority("ROLE_DOCTOR"))));
+
+		LocalDate appointmentDate = LocalDate.now().plusDays(2);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(1L, appointmentDate))
+				.thenReturn(List.of());
+
+		List<DoctorAppointmentResponse> responses = appointmentService.getDoctorAppointments(appointmentDate);
+
+		assertThat(responses).isEmpty();
+
+		verify(appointmentRepository).findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(1L, appointmentDate);
 	}
 
 	// ==================== HELPER METHODS ====================
