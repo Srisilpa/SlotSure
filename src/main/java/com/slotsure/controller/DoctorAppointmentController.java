@@ -1,3 +1,4 @@
+
 package com.slotsure.controller;
 
 import java.time.LocalDate;
@@ -6,6 +7,8 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +27,10 @@ public class DoctorAppointmentController {
         this.appointmentService = appointmentService;
     }
 
+    /**
+     * Retrieves appointments belonging to the authenticated doctor,
+     * optionally filtered by date and status.
+     */
     @GetMapping
     public ResponseEntity<List<DoctorAppointmentResponse>> getDoctorAppointments(
             @RequestParam(required = false)
@@ -34,5 +41,18 @@ public class DoctorAppointmentController {
                 appointmentService.getDoctorAppointments(date, status);
 
         return ResponseEntity.ok(appointments);
+    }
+
+    /**
+     * Marks an appointment as completed.
+     */
+    @PatchMapping("/{appointmentId}/complete")
+    public ResponseEntity<DoctorAppointmentResponse> completeAppointment(
+            @PathVariable Long appointmentId) {
+
+        DoctorAppointmentResponse response =
+                appointmentService.completeAppointment(appointmentId);
+
+        return ResponseEntity.ok(response);
     }
 }

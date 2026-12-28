@@ -340,4 +340,57 @@ public class AppointmentService {
 						appointment.getConsultationFee(), appointment.getCreatedAt()))
 				.toList();
 	}
+
+	/**
+	 * Marks an appointment as completed by the doctor who owns it.
+	 */
+	@Transactional
+	public DoctorAppointmentResponse completeAppointment(Long appointmentId) {
+
+		// Validate appointment ID.
+		if (appointmentId == null || appointmentId <= 0) {
+			throw new BadRequestException("Valid appointment ID is required");
+		}
+
+		// Identify the authenticated doctor.
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+		if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities().stream()
+				.noneMatch(authority -> authority.getAuthority().equals("ROLE_DOCTOR"))) {
+
+			throw new AccessDeniedException("Only authenticated doctors can complete appointments");
+		}
+
+		String email = authentication.getName();
+
+		Doctor doctor = doctorRepository.findWithUserByUserEmail(email)
+				.orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
+
+		// Find the appointment.
+		Appointment appointment = appointmentRepository.findById(appointmentId)
+				.orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
+
+		// Ensure the appointment belongs to the authenticated doctor.
+		if (!appointment.getDoctor().getId().equals(doctor.getId())) {
+			throw new ResourceNotFoundException("Appointment not found");
+		}
+
+		// Only booked appointments can be completed.
+		if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+			throw new ConflictException("Only booked appointments can be marked as completed");
+		}
+
+		// Update appointment status.
+		appointment.setStatus(AppointmentStatus.COMPLETED);
+
+		Appointment savedAppointment = appointmentRepository.saveAndFlush(appointment);
+
+		// Return updated appointment details.
+		return new DoctorAppointmentResponse(savedAppointment.getId(), savedAppointment.getPatient().getId(),
+				savedAppointment.getPatient().getUser().getFullName(),
+				savedAppointment.getPatient().getUser().getEmail(), savedAppointment.getPatient().getPhoneNumber(),
+				savedAppointment.getAppointmentDate(), savedAppointment.getStartTime(), savedAppointment.getEndTime(),
+				savedAppointment.getStatus(), savedAppointment.getConsultationFee(), savedAppointment.getCreatedAt());
+	}
+
 }

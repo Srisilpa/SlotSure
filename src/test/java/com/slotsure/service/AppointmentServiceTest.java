@@ -641,6 +641,145 @@ class AppointmentServiceTest {
 		assertThat(responses).isEmpty();
 	}
 
+	// ==================== COMPLETE APPOINTMENT TESTS ====================
+
+	@Test
+	void completeAppointment_updatesStatusToCompleted_whenAppointmentBelongsToDoctor() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		when(appointmentRepository.saveAndFlush(appointment)).thenReturn(appointment);
+
+		DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+
+		assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+		assertThat(response.getAppointmentId()).isEqualTo(501L);
+		assertThat(response.getPatientId()).isEqualTo(10L);
+		assertThat(response.getPatientName()).isEqualTo("Test Patient");
+		assertThat(response.getPatientEmail()).isEqualTo(PATIENT_EMAIL);
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+
+		verify(appointmentRepository).saveAndFlush(appointment);
+	}
+
+	@Test
+	void completeAppointment_throwsBadRequest_whenAppointmentIdIsInvalid() {
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(0L)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Valid appointment ID is required");
+
+		verify(doctorRepository, never()).findWithUserByUserEmail(any());
+		verify(appointmentRepository, never()).findById(any());
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void completeAppointment_throwsAccessDenied_whenUserIsNotAuthenticated() {
+		SecurityContextHolder.clearContext();
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L))
+				.isInstanceOf(AccessDeniedException.class);
+
+		verify(doctorRepository, never()).findWithUserByUserEmail(any());
+		verify(appointmentRepository, never()).findById(any());
+	}
+
+	@Test
+	void completeAppointment_throwsAccessDenied_whenUserIsNotDoctor() {
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L))
+				.isInstanceOf(AccessDeniedException.class);
+
+		verify(doctorRepository, never()).findWithUserByUserEmail(any());
+		verify(appointmentRepository, never()).findById(any());
+	}
+
+	@Test
+	void completeAppointment_throwsResourceNotFound_whenDoctorProfileDoesNotExist() {
+		setDoctorAuthentication();
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Doctor profile not found");
+
+		verify(appointmentRepository, never()).findById(any());
+	}
+
+	@Test
+	void completeAppointment_throwsResourceNotFound_whenAppointmentDoesNotExist() {
+		setDoctorAuthentication();
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(999L)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(999L))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Appointment not found");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void completeAppointment_throwsResourceNotFound_whenAppointmentBelongsToAnotherDoctor() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+
+		Doctor anotherDoctor = new Doctor();
+		anotherDoctor.setId(2L);
+
+		appointment.setDoctor(anotherDoctor);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Appointment not found");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void completeAppointment_throwsConflict_whenAppointmentIsAlreadyCancelled() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.CANCELLED);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L)).isInstanceOf(ConflictException.class)
+				.hasMessageContaining("Only booked appointments can be marked as completed");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void completeAppointment_throwsConflict_whenAppointmentIsAlreadyCompleted() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.COMPLETED);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.completeAppointment(501L)).isInstanceOf(ConflictException.class)
+				.hasMessageContaining("Only booked appointments can be marked as completed");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
 	// ==================== HELPER METHODS ====================
 
 	private Appointment createAppointment() {
