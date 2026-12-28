@@ -296,10 +296,10 @@ public class AppointmentService {
 
 	/**
 	 * Retrieves appointments belonging to the currently authenticated doctor.
-	 * Optionally filters appointments by date.
+	 * Optionally filters appointments by date and status.
 	 */
 	@Transactional(readOnly = true)
-	public List<DoctorAppointmentResponse> getDoctorAppointments(LocalDate date) {
+	public List<DoctorAppointmentResponse> getDoctorAppointments(LocalDate date, AppointmentStatus status) {
 
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -316,11 +316,20 @@ public class AppointmentService {
 
 		List<Appointment> appointments;
 
-		if (date == null) {
-			appointments = appointmentRepository.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(doctor.getId());
-		} else {
+		if (date != null && status != null) {
+			appointments = appointmentRepository
+					.findByDoctor_IdAndAppointmentDateAndStatusOrderByStartTimeAsc(doctor.getId(), date, status);
+
+		} else if (date != null) {
 			appointments = appointmentRepository.findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(doctor.getId(),
 					date);
+
+		} else if (status != null) {
+			appointments = appointmentRepository
+					.findByDoctor_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(doctor.getId(), status);
+
+		} else {
+			appointments = appointmentRepository.findByDoctor_IdOrderByAppointmentDateDescStartTimeDesc(doctor.getId());
 		}
 
 		return appointments.stream()

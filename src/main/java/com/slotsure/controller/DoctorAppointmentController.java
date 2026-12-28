@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.slotsure.dto.DoctorAppointmentResponse;
+import com.slotsure.entity.AppointmentStatus;
 import com.slotsure.service.AppointmentService;
 
 @RestController
@@ -26,10 +27,11 @@ public class DoctorAppointmentController {
     @GetMapping
     public ResponseEntity<List<DoctorAppointmentResponse>> getDoctorAppointments(
             @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) AppointmentStatus status) {
 
         List<DoctorAppointmentResponse> appointments =
-                appointmentService.getDoctorAppointments(date);
+                appointmentService.getDoctorAppointments(date, status);
 
         return ResponseEntity.ok(appointments);
     }

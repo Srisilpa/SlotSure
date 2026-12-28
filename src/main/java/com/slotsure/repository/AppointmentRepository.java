@@ -45,4 +45,18 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 	 * appointment start time.
 	 */
 	List<Appointment> findByDoctor_IdAndAppointmentDateOrderByStartTimeAsc(Long doctorId, LocalDate appointmentDate);
+
+	/**
+	 * Retrieves appointments belonging to a doctor with a specific status, ordered
+	 * by appointment date and start time.
+	 */
+	List<Appointment> findByDoctor_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(Long doctorId,
+			AppointmentStatus status);
+
+	/**
+	 * Retrieves appointments belonging to a doctor on a specific date with a
+	 * specific status, ordered by appointment start time.
+	 */
+	List<Appointment> findByDoctor_IdAndAppointmentDateAndStatusOrderByStartTimeAsc(Long doctorId,
+			LocalDate appointmentDate, AppointmentStatus status);
 }
