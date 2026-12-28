@@ -241,4 +241,55 @@ public class AppointmentService {
 						appointment.getStatus(), appointment.getConsultationFee(), appointment.getCreatedAt()))
 				.toList();
 	}
+
+	/**
+	 * Cancels an appointment belonging to the currently authenticated patient.
+	 */
+	@Transactional
+	public AppointmentResponse cancelAppointment(Long appointmentId) {
+
+		if (appointmentId == null || appointmentId <= 0) {
+			throw new BadRequestException("Valid appointment ID is required");
+		}
+
+		// Identify the authenticated patient.
+		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+		if (authentication == null || !authentication.isAuthenticated() || authentication.getAuthorities().stream()
+				.noneMatch(authority -> authority.getAuthority().equals("ROLE_PATIENT"))) {
+
+			throw new AccessDeniedException("Only authenticated patients can cancel appointments");
+		}
+
+		String email = authentication.getName();
+
+		Patient patient = patientRepository.findByUserEmail(email)
+				.orElseThrow(() -> new ResourceNotFoundException("Patient profile not found"));
+
+		// Find the appointment.
+		Appointment appointment = appointmentRepository.findById(appointmentId)
+				.orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
+
+		// Ensure the appointment belongs to the authenticated patient.
+		if (!appointment.getPatient().getId().equals(patient.getId())) {
+			throw new ResourceNotFoundException("Appointment not found");
+		}
+
+		// Only booked appointments can be cancelled.
+		if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+			throw new ConflictException("Only booked appointments can be cancelled");
+		}
+
+		// Update appointment status.
+		appointment.setStatus(AppointmentStatus.CANCELLED);
+
+		Appointment savedAppointment = appointmentRepository.saveAndFlush(appointment);
+
+		Doctor doctor = savedAppointment.getDoctor();
+
+		return new AppointmentResponse(savedAppointment.getId(), doctor.getId(), doctor.getUser().getFullName(),
+				doctor.getSpecialization(), savedAppointment.getAppointmentDate(), savedAppointment.getStartTime(),
+				savedAppointment.getEndTime(), savedAppointment.getStatus(), savedAppointment.getConsultationFee(),
+				savedAppointment.getCreatedAt());
+	}
 }

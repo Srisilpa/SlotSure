@@ -85,6 +85,8 @@ class AppointmentServiceTest {
 		SecurityContextHolder.clearContext();
 	}
 
+	// ==================== BOOK APPOINTMENT TESTS ====================
+
 	@Test
 	void bookAppointment_savesAppointmentAndReturnsResponse_whenRequestIsValid() {
 		AppointmentBookingRequest request = createRequest(doctor.getId(), LocalDate.now().plusDays(1),
@@ -289,6 +291,8 @@ class AppointmentServiceTest {
 		verify(appointmentRepository, never()).save(any());
 	}
 
+	// ==================== VIEW APPOINTMENTS TESTS ====================
+
 	@Test
 	void getMyAppointments_returnsAppointmentsBelongingToAuthenticatedPatient() {
 		Appointment appointment = createAppointment();
@@ -312,31 +316,25 @@ class AppointmentServiceTest {
 
 		verify(appointmentRepository).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L);
 	}
+
 	@Test
 	void getMyAppointments_filtersAppointmentsByStatus_whenStatusIsProvided() {
-	    Appointment appointment = createAppointment();
+		Appointment appointment = createAppointment();
 
-	    when(patientRepository.findByUserEmail(PATIENT_EMAIL))
-	            .thenReturn(Optional.of(patient));
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
 
-	    when(appointmentRepository
-	            .findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(
-	                    10L, AppointmentStatus.BOOKED))
-	            .thenReturn(List.of(appointment));
+		when(appointmentRepository.findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(10L,
+				AppointmentStatus.BOOKED)).thenReturn(List.of(appointment));
 
-	    List<AppointmentResponse> responses =
-	            appointmentService.getMyAppointments(AppointmentStatus.BOOKED);
+		List<AppointmentResponse> responses = appointmentService.getMyAppointments(AppointmentStatus.BOOKED);
 
-	    assertThat(responses).hasSize(1);
-	    assertThat(responses.get(0).getStatus())
-	            .isEqualTo(AppointmentStatus.BOOKED);
+		assertThat(responses).hasSize(1);
+		assertThat(responses.get(0).getStatus()).isEqualTo(AppointmentStatus.BOOKED);
 
-	    verify(appointmentRepository)
-	            .findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(
-	                    10L, AppointmentStatus.BOOKED);
+		verify(appointmentRepository).findByPatient_IdAndStatusOrderByAppointmentDateDescStartTimeDesc(10L,
+				AppointmentStatus.BOOKED);
 
-	    verify(appointmentRepository, never())
-	            .findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L);
+		verify(appointmentRepository, never()).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(10L);
 	}
 
 	@Test
@@ -364,11 +362,115 @@ class AppointmentServiceTest {
 	void getMyAppointments_throwsResourceNotFound_whenPatientProfileDoesNotExist() {
 		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> appointmentService.getMyAppointments(null)).isInstanceOf(ResourceNotFoundException.class)
-				.hasMessageContaining("Patient profile not found");
+		assertThatThrownBy(() -> appointmentService.getMyAppointments(null))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Patient profile not found");
 
 		verify(appointmentRepository, never()).findByPatient_IdOrderByAppointmentDateDescStartTimeDesc(any());
 	}
+
+	// ==================== CANCEL APPOINTMENT TESTS ====================
+
+	@Test
+	void cancelAppointment_updatesStatusToCancelled_whenAppointmentBelongsToPatient() {
+		Appointment appointment = createAppointment();
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		when(appointmentRepository.saveAndFlush(appointment)).thenReturn(appointment);
+
+		AppointmentResponse response = appointmentService.cancelAppointment(501L);
+
+		assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+
+		assertThat(response.getAppointmentId()).isEqualTo(501L);
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+
+		verify(appointmentRepository).saveAndFlush(appointment);
+	}
+
+	@Test
+	void cancelAppointment_throwsResourceNotFound_whenAppointmentDoesNotExist() {
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findById(999L)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(999L))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Appointment not found");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void cancelAppointment_throwsResourceNotFound_whenAppointmentBelongsToAnotherPatient() {
+		Appointment appointment = createAppointment();
+
+		Patient anotherPatient = new Patient();
+		anotherPatient.setId(20L);
+
+		appointment.setPatient(anotherPatient);
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L))
+				.isInstanceOf(ResourceNotFoundException.class).hasMessageContaining("Appointment not found");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void cancelAppointment_throwsConflict_whenAppointmentIsAlreadyCancelled() {
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.CANCELLED);
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L)).isInstanceOf(ConflictException.class)
+				.hasMessageContaining("Only booked appointments can be cancelled");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void cancelAppointment_throwsConflict_whenAppointmentIsAlreadyCompleted() {
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.COMPLETED);
+
+		when(patientRepository.findByUserEmail(PATIENT_EMAIL)).thenReturn(Optional.of(patient));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L)).isInstanceOf(ConflictException.class)
+				.hasMessageContaining("Only booked appointments can be cancelled");
+
+		verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void cancelAppointment_throwsBadRequest_whenAppointmentIdIsInvalid() {
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(0L)).isInstanceOf(BadRequestException.class)
+				.hasMessageContaining("Valid appointment ID is required");
+
+		verify(patientRepository, never()).findByUserEmail(any());
+		verify(appointmentRepository, never()).findById(any());
+	}
+
+	@Test
+	void cancelAppointment_throwsAccessDenied_whenUserIsNotAuthenticated() {
+		SecurityContextHolder.clearContext();
+
+		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L)).isInstanceOf(AccessDeniedException.class);
+
+		verify(patientRepository, never()).findByUserEmail(any());
+		verify(appointmentRepository, never()).findById(any());
+	}
+
+	// ==================== HELPER METHODS ====================
 
 	private Appointment createAppointment() {
 		Appointment result = new Appointment();
@@ -405,11 +507,11 @@ class AppointmentServiceTest {
 	}
 
 	private AppointmentBookingRequest createRequest(Long doctorId, LocalDate date, LocalTime startTime) {
-
 		AppointmentBookingRequest request = new AppointmentBookingRequest();
 		request.setDoctorId(doctorId);
 		request.setAppointmentDate(date);
 		request.setStartTime(startTime);
+
 		return request;
 	}
 
@@ -424,6 +526,7 @@ class AppointmentServiceTest {
 		Patient result = new Patient();
 		result.setId(10L);
 		result.setUser(user);
+
 		return result;
 	}
 
@@ -444,6 +547,7 @@ class AppointmentServiceTest {
 		result.setConsultationFee(new BigDecimal("750.00"));
 		result.setStatus(DoctorStatus.APPROVED);
 		result.setActive(true);
+
 		return result;
 	}
 
@@ -455,6 +559,7 @@ class AppointmentServiceTest {
 		result.setStartTime(LocalTime.of(9, 0));
 		result.setEndTime(LocalTime.of(12, 0));
 		result.setSlotDurationMinutes(30);
+
 		return result;
 	}
 }
