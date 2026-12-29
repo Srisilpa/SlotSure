@@ -55,4 +55,29 @@ public class DoctorAppointmentController {
 
         return ResponseEntity.ok(response);
     }
+    /**
+     * Accepts an appointment belonging to the authenticated doctor.
+     */
+    @PatchMapping("/{appointmentId}/accept")
+    public ResponseEntity<DoctorAppointmentResponse> acceptAppointment(
+            @PathVariable Long appointmentId) {
+
+        DoctorAppointmentResponse response =
+                appointmentService.acceptAppointment(appointmentId);
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Rejects an appointment belonging to the authenticated doctor.
+     */
+    @PatchMapping("/{appointmentId}/reject")
+    public ResponseEntity<DoctorAppointmentResponse> rejectAppointment(
+            @PathVariable Long appointmentId) {
+
+        DoctorAppointmentResponse response =
+                appointmentService.rejectAppointment(appointmentId);
+
+        return ResponseEntity.ok(response);
+    }
 }

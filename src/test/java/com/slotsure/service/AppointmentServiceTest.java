@@ -101,8 +101,9 @@ class AppointmentServiceTest {
 
 		stubValidBooking(request);
 
-		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(doctor.getId(),
-				request.getAppointmentDate(), request.getStartTime(), AppointmentStatus.BOOKED)).thenReturn(false);
+		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatusIn(doctor.getId(),
+				request.getAppointmentDate(), request.getStartTime(),
+				List.of(AppointmentStatus.BOOKED, AppointmentStatus.ACCEPTED))).thenReturn(false);
 
 		when(appointmentRepository.saveAndFlush(any(Appointment.class))).thenAnswer(invocation -> {
 			Appointment saved = invocation.getArgument(0);
@@ -294,8 +295,9 @@ class AppointmentServiceTest {
 
 		stubValidBooking(request);
 
-		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(1L,
-				request.getAppointmentDate(), request.getStartTime(), AppointmentStatus.BOOKED)).thenReturn(true);
+		when(appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatusIn(1L,
+				request.getAppointmentDate(), request.getStartTime(),
+				List.of(AppointmentStatus.BOOKED, AppointmentStatus.ACCEPTED))).thenReturn(true);
 
 		assertThatThrownBy(() -> appointmentService.bookAppointment(request)).isInstanceOf(ConflictException.class)
 				.hasMessageContaining("already been booked");
@@ -444,7 +446,7 @@ class AppointmentServiceTest {
 		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
 
 		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L)).isInstanceOf(ConflictException.class)
-				.hasMessageContaining("Only booked appointments can be cancelled");
+		.hasMessageContaining("Only booked or accepted appointments can be cancelled");
 
 		verify(appointmentRepository, never()).saveAndFlush(any());
 	}
@@ -459,7 +461,7 @@ class AppointmentServiceTest {
 		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
 
 		assertThatThrownBy(() -> appointmentService.cancelAppointment(501L)).isInstanceOf(ConflictException.class)
-				.hasMessageContaining("Only booked appointments can be cancelled");
+		.hasMessageContaining("Only booked or accepted appointments can be cancelled");
 
 		verify(appointmentRepository, never()).saveAndFlush(any());
 	}
@@ -673,39 +675,62 @@ class AppointmentServiceTest {
 
 		assertThat(responses).isEmpty();
 	}
-
-	// ==================== COMPLETE APPOINTMENT TESTS ====================
-
 	@Test
-	void completeAppointment_updatesStatusToCompleted_whenAppointmentBelongsToDoctor() {
-		setDoctorAuthentication();
+	void cancelAppointment_updatesStatusToCancelled_whenAppointmentIsAccepted() {
+	    Appointment appointment = createAppointment();
+	    appointment.setStatus(AppointmentStatus.ACCEPTED);
 
-		Appointment appointment = createAppointment();
+	    when(patientRepository.findByUserEmail(PATIENT_EMAIL))
+	            .thenReturn(Optional.of(patient));
 
-		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
 
-		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+	    when(appointmentRepository.saveAndFlush(appointment))
+	            .thenReturn(appointment);
 
-		when(appointmentRepository.saveAndFlush(appointment)).thenReturn(appointment);
+	    AppointmentResponse response = appointmentService.cancelAppointment(501L);
 
-		DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
 
-		assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
-		assertThat(response.getAppointmentId()).isEqualTo(501L);
-		assertThat(response.getPatientId()).isEqualTo(10L);
-		assertThat(response.getPatientName()).isEqualTo("Test Patient");
-		assertThat(response.getPatientEmail()).isEqualTo(PATIENT_EMAIL);
-		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
-
-		verify(appointmentRepository).saveAndFlush(appointment);
-		verify(emailService).sendEmail(
-		        eq(PATIENT_EMAIL),
-		        eq("SlotSure - Appointment Completion Confirmation"),
-		        org.mockito.ArgumentMatchers.contains("Your appointment has been successfully completed!")
-		);
+	    verify(emailService).sendEmail(
+	            eq(PATIENT_EMAIL),
+	            eq("SlotSure - Appointment Cancellation Confirmation"),
+	            any(String.class)
+	    );
 	}
 	@Test
-	void completeAppointment_stillCompletesAppointment_whenEmailSendingFails() {
+	void acceptAppointment_updatesStatusToAccepted_whenAppointmentBelongsToDoctor() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    when(appointmentRepository.saveAndFlush(appointment))
+	            .thenReturn(appointment);
+
+	    DoctorAppointmentResponse response =
+	            appointmentService.acceptAppointment(501L);
+
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
+	    assertThat(response.getAppointmentId()).isEqualTo(501L);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
+
+	    verify(appointmentRepository).saveAndFlush(appointment);
+	    verify(emailService).sendEmail(
+	            eq(PATIENT_EMAIL),
+	            eq("SlotSure - Appointment Acceptance Confirmation"),
+	            any(String.class)
+	    );
+	}
+	@Test
+	void acceptAppointment_stillAcceptsAppointment_whenEmailSendingFails() {
 	    setDoctorAuthentication();
 
 	    Appointment appointment = createAppointment();
@@ -723,22 +748,268 @@ class AppointmentServiceTest {
 	            .when(emailService)
 	            .sendEmail(
 	                    eq(PATIENT_EMAIL),
-	                    eq("SlotSure - Appointment Completion Confirmation"),
+	                    eq("SlotSure - Appointment Acceptance Confirmation"),
 	                    any(String.class)
 	            );
 
-	    DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+	    DoctorAppointmentResponse response =
+	            appointmentService.acceptAppointment(501L);
 
-	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
-	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.ACCEPTED);
 
 	    verify(appointmentRepository).saveAndFlush(appointment);
 
 	    verify(emailService).sendEmail(
 	            eq(PATIENT_EMAIL),
-	            eq("SlotSure - Appointment Completion Confirmation"),
+	            eq("SlotSure - Appointment Acceptance Confirmation"),
 	            any(String.class)
 	    );
+	}
+	@Test
+	void rejectAppointment_updatesStatusToRejectedAndSendsEmail_whenAppointmentBelongsToDoctor() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    when(appointmentRepository.saveAndFlush(appointment))
+	            .thenReturn(appointment);
+
+	    DoctorAppointmentResponse response =
+	            appointmentService.rejectAppointment(501L);
+
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.REJECTED);
+	    assertThat(response.getAppointmentId()).isEqualTo(501L);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.REJECTED);
+
+	    verify(appointmentRepository).saveAndFlush(appointment);
+
+	    verify(emailService).sendEmail(
+	            eq(PATIENT_EMAIL),
+	            eq("SlotSure - Appointment Rejection Notification"),
+	            any(String.class)
+	    );
+	}
+	@Test
+	void rejectAppointment_stillRejectsAppointment_whenEmailSendingFails() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    when(appointmentRepository.saveAndFlush(appointment))
+	            .thenReturn(appointment);
+
+	    doThrow(new MailSendException("SMTP server unavailable"))
+	            .when(emailService)
+	            .sendEmail(
+	                    eq(PATIENT_EMAIL),
+	                    eq("SlotSure - Appointment Rejection Notification"),
+	                    any(String.class)
+	            );
+
+	    DoctorAppointmentResponse response =
+	            appointmentService.rejectAppointment(501L);
+
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.REJECTED);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.REJECTED);
+
+	    verify(appointmentRepository).saveAndFlush(appointment);
+
+	    verify(emailService).sendEmail(
+	            eq(PATIENT_EMAIL),
+	            eq("SlotSure - Appointment Rejection Notification"),
+	            any(String.class)
+	    );
+	}
+	@Test
+	void rejectAppointment_throwsConflict_whenAppointmentIsAlreadyAccepted() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+	    appointment.setStatus(AppointmentStatus.ACCEPTED);
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    assertThatThrownBy(() -> appointmentService.rejectAppointment(501L))
+	            .isInstanceOf(ConflictException.class)
+	            .hasMessageContaining("Only booked appointments can be rejected");
+
+	    verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+	@Test
+	void acceptAppointment_throwsConflict_whenAppointmentIsAlreadyAccepted() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+	    appointment.setStatus(AppointmentStatus.ACCEPTED);
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    assertThatThrownBy(() -> appointmentService.acceptAppointment(501L))
+	            .isInstanceOf(ConflictException.class)
+	            .hasMessageContaining("Only booked appointments can be accepted");
+
+	    verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+	@Test
+	void rejectAppointment_throwsResourceNotFound_whenAppointmentBelongsToAnotherDoctor() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    Doctor anotherDoctor = new Doctor();
+	    anotherDoctor.setId(2L);
+	    appointment.setDoctor(anotherDoctor);
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    assertThatThrownBy(() -> appointmentService.rejectAppointment(501L))
+	            .isInstanceOf(ResourceNotFoundException.class)
+	            .hasMessageContaining("Appointment not found");
+
+	    verify(appointmentRepository, never()).saveAndFlush(any());
+	    verify(emailService, never()).sendEmail(any(), any(), any());
+	}
+	@Test
+	void acceptAppointment_throwsResourceNotFound_whenAppointmentBelongsToAnotherDoctor() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    Doctor anotherDoctor = new Doctor();
+	    anotherDoctor.setId(2L);
+	    appointment.setDoctor(anotherDoctor);
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    assertThatThrownBy(() -> appointmentService.acceptAppointment(501L))
+	            .isInstanceOf(ResourceNotFoundException.class)
+	            .hasMessageContaining("Appointment not found");
+
+	    verify(appointmentRepository, never()).saveAndFlush(any());
+	    verify(emailService, never()).sendEmail(any(), any(), any());
+	}
+	@Test
+	void acceptAppointment_throwsBadRequest_whenAppointmentIdIsInvalid() {
+	    setDoctorAuthentication();
+
+	    assertThatThrownBy(() -> appointmentService.acceptAppointment(0L))
+	            .isInstanceOf(BadRequestException.class)
+	            .hasMessageContaining("Valid appointment ID is required");
+
+	    verify(doctorRepository, never()).findWithUserByUserEmail(any());
+	    verify(appointmentRepository, never()).findById(any());
+	}
+	@Test
+	void rejectAppointment_throwsBadRequest_whenAppointmentIdIsInvalid() {
+	    setDoctorAuthentication();
+
+	    assertThatThrownBy(() -> appointmentService.rejectAppointment(0L))
+	            .isInstanceOf(BadRequestException.class)
+	            .hasMessageContaining("Valid appointment ID is required");
+
+	    verify(doctorRepository, never()).findWithUserByUserEmail(any());
+	    verify(appointmentRepository, never()).findById(any());
+	}
+	@Test
+	void rejectAppointment_throwsResourceNotFound_whenAppointmentDoesNotExist() {
+	    setDoctorAuthentication();
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(999L))
+	            .thenReturn(Optional.empty());
+
+	    assertThatThrownBy(() -> appointmentService.rejectAppointment(999L))
+	            .isInstanceOf(ResourceNotFoundException.class)
+	            .hasMessageContaining("Appointment not found");
+
+	    verify(appointmentRepository, never()).saveAndFlush(any());
+	}
+
+	// ==================== COMPLETE APPOINTMENT TESTS ====================
+
+	@Test
+	void completeAppointment_updatesStatusToCompleted_whenAppointmentBelongsToDoctor() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.ACCEPTED);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		when(appointmentRepository.saveAndFlush(appointment)).thenReturn(appointment);
+
+		DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+
+		assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+		assertThat(response.getAppointmentId()).isEqualTo(501L);
+		assertThat(response.getPatientId()).isEqualTo(10L);
+		assertThat(response.getPatientName()).isEqualTo("Test Patient");
+		assertThat(response.getPatientEmail()).isEqualTo(PATIENT_EMAIL);
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+
+		verify(appointmentRepository).saveAndFlush(appointment);
+		verify(emailService).sendEmail(eq(PATIENT_EMAIL), eq("SlotSure - Appointment Completion Confirmation"),
+				org.mockito.ArgumentMatchers.contains("Your appointment has been successfully completed!"));
+	}
+
+	@Test
+	void completeAppointment_stillCompletesAppointment_whenEmailSendingFails() {
+		setDoctorAuthentication();
+
+		Appointment appointment = createAppointment();
+		appointment.setStatus(AppointmentStatus.ACCEPTED);
+
+		when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com")).thenReturn(Optional.of(doctor));
+
+		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
+
+		when(appointmentRepository.saveAndFlush(appointment)).thenReturn(appointment);
+
+		doThrow(new MailSendException("SMTP server unavailable")).when(emailService).sendEmail(eq(PATIENT_EMAIL),
+				eq("SlotSure - Appointment Completion Confirmation"), any(String.class));
+
+		DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+
+		assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+
+		verify(appointmentRepository).saveAndFlush(appointment);
+
+		verify(emailService).sendEmail(eq(PATIENT_EMAIL), eq("SlotSure - Appointment Completion Confirmation"),
+				any(String.class));
 	}
 
 	@Test
@@ -830,7 +1101,7 @@ class AppointmentServiceTest {
 		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
 
 		assertThatThrownBy(() -> appointmentService.completeAppointment(501L)).isInstanceOf(ConflictException.class)
-				.hasMessageContaining("Only booked appointments can be marked as completed");
+		.hasMessageContaining("Only accepted appointments can be completed");
 
 		verify(appointmentRepository, never()).saveAndFlush(any());
 	}
@@ -847,7 +1118,7 @@ class AppointmentServiceTest {
 		when(appointmentRepository.findById(501L)).thenReturn(Optional.of(appointment));
 
 		assertThatThrownBy(() -> appointmentService.completeAppointment(501L)).isInstanceOf(ConflictException.class)
-				.hasMessageContaining("Only booked appointments can be marked as completed");
+		.hasMessageContaining("Only accepted appointments can be completed");
 
 		verify(appointmentRepository, never()).saveAndFlush(any());
 	}

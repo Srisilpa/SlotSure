@@ -20,6 +20,12 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 	 */
 	boolean existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(Long doctorId, LocalDate appointmentDate,
 			LocalTime startTime, AppointmentStatus status);
+	boolean existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatusIn(
+	        Long doctorId,
+	        LocalDate appointmentDate,
+	        LocalTime startTime,
+	        List<AppointmentStatus> statuses
+	);
 
 	/**
 	 * Retrieves all appointments belonging to a patient, ordered by appointment

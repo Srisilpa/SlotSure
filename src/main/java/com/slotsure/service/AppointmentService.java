@@ -163,9 +163,13 @@ public class AppointmentService {
 		}
 
 		// Check whether another patient has already booked this slot.
-		boolean alreadyBooked = appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatus(
-				doctor.getId(), appointmentDate, requestedStart, AppointmentStatus.BOOKED);
-
+		boolean alreadyBooked =
+		        appointmentRepository.existsByDoctor_IdAndAppointmentDateAndStartTimeAndStatusIn(
+		                doctor.getId(),
+		                request.getAppointmentDate(),
+		                request.getStartTime(),
+		                List.of(AppointmentStatus.BOOKED, AppointmentStatus.ACCEPTED)
+		        );
 		if (alreadyBooked) {
 			throw new ConflictException("This appointment slot has already been booked");
 		}
@@ -343,8 +347,9 @@ public class AppointmentService {
 		}
 
 		// Only booked appointments can be cancelled.
-		if (appointment.getStatus() != AppointmentStatus.BOOKED) {
-			throw new ConflictException("Only booked appointments can be cancelled");
+		if (appointment.getStatus() != AppointmentStatus.BOOKED
+		        && appointment.getStatus() != AppointmentStatus.ACCEPTED) {
+		    throw new ConflictException("Only booked or accepted appointments can be cancelled");
 		}
 
 		// Update appointment status.
@@ -463,6 +468,198 @@ public class AppointmentService {
 				.toList();
 	}
 
+/**
+ * Accepts a booked appointment belonging to the authenticated doctor.
+ */
+@Transactional
+public DoctorAppointmentResponse acceptAppointment(Long appointmentId) {
+
+    if (appointmentId == null || appointmentId <= 0) {
+        throw new BadRequestException("Valid appointment ID is required");
+    }
+
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+    if (authentication == null || !authentication.isAuthenticated()
+            || authentication.getAuthorities().stream()
+                    .noneMatch(a -> a.getAuthority().equals("ROLE_DOCTOR"))) {
+        throw new AccessDeniedException("Only authenticated doctors can accept appointments");
+    }
+
+    Doctor doctor = doctorRepository.findWithUserByUserEmail(authentication.getName())
+            .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
+
+    Appointment appointment = appointmentRepository.findById(appointmentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
+
+    if (!appointment.getDoctor().getId().equals(doctor.getId())) {
+        throw new ResourceNotFoundException("Appointment not found");
+    }
+
+    if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+        throw new ConflictException("Only booked appointments can be accepted");
+    }
+
+    appointment.setStatus(AppointmentStatus.ACCEPTED);
+
+    Appointment saved = appointmentRepository.saveAndFlush(appointment);
+    String patientEmail = saved.getPatient().getUser().getEmail();
+
+    String subject = "SlotSure - Appointment Acceptance Confirmation";
+
+    String body = String.format(
+            """
+            Hello %s,
+
+            Good news! Your appointment has been accepted by the doctor.
+
+            Appointment Details:
+            Appointment ID: %d
+            Doctor: %s
+            Specialization: %s
+            Date: %s
+            Start Time: %s
+            End Time: %s
+            Status: %s
+
+            Thank you for choosing SlotSure.
+
+            Regards,
+            SlotSure Team
+            """,
+            saved.getPatient().getUser().getFullName(),
+            saved.getId(),
+            doctor.getUser().getFullName(),
+            doctor.getSpecialization(),
+            saved.getAppointmentDate(),
+            saved.getStartTime(),
+            saved.getEndTime(),
+            saved.getStatus()
+    );
+
+    try {
+        emailService.sendEmail(patientEmail, subject, body);
+    } catch (MailException ex) {
+        logger.error(
+                "Appointment {} was accepted, but acceptance email could not be sent to {}",
+                saved.getId(),
+                patientEmail,
+                ex
+        );
+    }
+
+    return new DoctorAppointmentResponse(
+            saved.getId(),
+            saved.getPatient().getId(),
+            saved.getPatient().getUser().getFullName(),
+            saved.getPatient().getUser().getEmail(),
+            saved.getPatient().getPhoneNumber(),
+            saved.getAppointmentDate(),
+            saved.getStartTime(),
+            saved.getEndTime(),
+            saved.getStatus(),
+            saved.getConsultationFee(),
+            saved.getCreatedAt()
+    );
+}
+
+/**
+ * Rejects a booked appointment belonging to the authenticated doctor.
+ */
+@Transactional
+public DoctorAppointmentResponse rejectAppointment(Long appointmentId) {
+
+    if (appointmentId == null || appointmentId <= 0) {
+        throw new BadRequestException("Valid appointment ID is required");
+    }
+
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+    if (authentication == null || !authentication.isAuthenticated()
+            || authentication.getAuthorities().stream()
+                    .noneMatch(a -> a.getAuthority().equals("ROLE_DOCTOR"))) {
+        throw new AccessDeniedException("Only authenticated doctors can reject appointments");
+    }
+
+    Doctor doctor = doctorRepository.findWithUserByUserEmail(authentication.getName())
+            .orElseThrow(() -> new ResourceNotFoundException("Doctor profile not found"));
+
+    Appointment appointment = appointmentRepository.findById(appointmentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Appointment not found"));
+
+    if (!appointment.getDoctor().getId().equals(doctor.getId())) {
+        throw new ResourceNotFoundException("Appointment not found");
+    }
+
+    if (appointment.getStatus() != AppointmentStatus.BOOKED) {
+        throw new ConflictException("Only booked appointments can be rejected");
+    }
+
+    appointment.setStatus(AppointmentStatus.REJECTED);
+
+    Appointment saved = appointmentRepository.saveAndFlush(appointment);
+
+    String patientEmail = saved.getPatient().getUser().getEmail();
+
+    String subject = "SlotSure - Appointment Rejection Notification";
+
+    String body = String.format(
+            """
+            Hello %s,
+
+            We regret to inform you that your appointment has been rejected by the doctor.
+
+            Appointment Details:
+            Appointment ID: %d
+            Doctor: %s
+            Specialization: %s
+            Date: %s
+            Start Time: %s
+            End Time: %s
+            Status: %s
+
+            You may book another available slot.
+
+            Regards,
+            SlotSure Team
+            """,
+            saved.getPatient().getUser().getFullName(),
+            saved.getId(),
+            doctor.getUser().getFullName(),
+            doctor.getSpecialization(),
+            saved.getAppointmentDate(),
+            saved.getStartTime(),
+            saved.getEndTime(),
+            saved.getStatus()
+    );
+
+    try {
+        emailService.sendEmail(patientEmail, subject, body);
+    } catch (MailException ex) {
+        logger.error(
+                "Appointment {} was rejected, but rejection email could not be sent to {}",
+                saved.getId(),
+                patientEmail,
+                ex
+        );
+    }
+
+    return new DoctorAppointmentResponse(
+            saved.getId(),
+            saved.getPatient().getId(),
+            saved.getPatient().getUser().getFullName(),
+            patientEmail,
+            saved.getPatient().getPhoneNumber(),
+            saved.getAppointmentDate(),
+            saved.getStartTime(),
+            saved.getEndTime(),
+            saved.getStatus(),
+            saved.getConsultationFee(),
+            saved.getCreatedAt()
+    );
+}
+
+
 	/**
 	 * Marks an appointment as completed by the doctor who owns it.
 	 */
@@ -497,9 +694,9 @@ public class AppointmentService {
 			throw new ResourceNotFoundException("Appointment not found");
 		}
 
-		// Only booked appointments can be completed.
-		if (appointment.getStatus() != AppointmentStatus.BOOKED) {
-			throw new ConflictException("Only booked appointments can be marked as completed");
+		// Only accepted appointments can be completed.
+		if (appointment.getStatus() != AppointmentStatus.ACCEPTED) {
+		    throw new ConflictException("Only accepted appointments can be completed");
 		}
 
 		// Update appointment status.

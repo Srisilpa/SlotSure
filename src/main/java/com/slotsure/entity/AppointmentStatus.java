@@ -7,6 +7,8 @@ package com.slotsure.entity;
 public enum AppointmentStatus {
 
     BOOKED,
+    ACCEPTED,
+    REJECTED,
     CANCELLED,
     COMPLETED
 }
