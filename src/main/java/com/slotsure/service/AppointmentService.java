@@ -506,6 +506,53 @@ public class AppointmentService {
 		appointment.setStatus(AppointmentStatus.COMPLETED);
 
 		Appointment savedAppointment = appointmentRepository.saveAndFlush(appointment);
+		// Send appointment completion email to the patient.
+		String patientEmail = savedAppointment.getPatient().getUser().getEmail();
+
+		String emailSubject = "SlotSure - Appointment Completion Confirmation";
+
+		String emailBody = String.format(
+		        """
+		        Hello %s,
+
+		        Your appointment has been successfully completed!
+
+		        Appointment Details:
+		        Appointment ID: %d
+		        Doctor: %s
+		        Specialization: %s
+		        Date: %s
+		        Start Time: %s
+		        End Time: %s
+		        Consultation Fee: Rs. %s
+		        Status: %s
+
+		        Thank you for choosing SlotSure.
+
+		        Regards,
+		        SlotSure Team
+		        """,
+		        savedAppointment.getPatient().getUser().getFullName(),
+		        savedAppointment.getId(),
+		        doctor.getUser().getFullName(),
+		        doctor.getSpecialization(),
+		        savedAppointment.getAppointmentDate(),
+		        savedAppointment.getStartTime(),
+		        savedAppointment.getEndTime(),
+		        savedAppointment.getConsultationFee(),
+		        savedAppointment.getStatus()
+		);
+
+		try {
+		    emailService.sendEmail(patientEmail, emailSubject, emailBody);
+		} catch (MailException ex) {
+		    logger.error(
+		            "Appointment {} was completed, but completion email could not be sent to {}",
+		            savedAppointment.getId(),
+		            patientEmail,
+		            ex
+		    );
+		}
 
 		// Return updated appointment details.
 		return new DoctorAppointmentResponse(savedAppointment.getId(), savedAppointment.getPatient().getId(),

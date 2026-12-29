@@ -698,6 +698,47 @@ class AppointmentServiceTest {
 		assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
 
 		verify(appointmentRepository).saveAndFlush(appointment);
+		verify(emailService).sendEmail(
+		        eq(PATIENT_EMAIL),
+		        eq("SlotSure - Appointment Completion Confirmation"),
+		        org.mockito.ArgumentMatchers.contains("Your appointment has been successfully completed!")
+		);
+	}
+	@Test
+	void completeAppointment_stillCompletesAppointment_whenEmailSendingFails() {
+	    setDoctorAuthentication();
+
+	    Appointment appointment = createAppointment();
+
+	    when(doctorRepository.findWithUserByUserEmail("doctor@slotsure.com"))
+	            .thenReturn(Optional.of(doctor));
+
+	    when(appointmentRepository.findById(501L))
+	            .thenReturn(Optional.of(appointment));
+
+	    when(appointmentRepository.saveAndFlush(appointment))
+	            .thenReturn(appointment);
+
+	    doThrow(new MailSendException("SMTP server unavailable"))
+	            .when(emailService)
+	            .sendEmail(
+	                    eq(PATIENT_EMAIL),
+	                    eq("SlotSure - Appointment Completion Confirmation"),
+	                    any(String.class)
+	            );
+
+	    DoctorAppointmentResponse response = appointmentService.completeAppointment(501L);
+
+	    assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+	    assertThat(response.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
+
+	    verify(appointmentRepository).saveAndFlush(appointment);
+
+	    verify(emailService).sendEmail(
+	            eq(PATIENT_EMAIL),
+	            eq("SlotSure - Appointment Completion Confirmation"),
+	            any(String.class)
+	    );
 	}
 
 	@Test
