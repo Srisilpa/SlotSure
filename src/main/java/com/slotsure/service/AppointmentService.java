@@ -30,22 +30,32 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.mail.MailException;
 
 @Service
 public class AppointmentService {
 
+	private static final Logger logger = LoggerFactory.getLogger(AppointmentService.class);
 	private final AppointmentRepository appointmentRepository;
 	private final PatientRepository patientRepository;
 	private final DoctorRepository doctorRepository;
 	private final DoctorAvailabilityRepository availabilityRepository;
+	private final EmailService emailService;
 
-	public AppointmentService(AppointmentRepository appointmentRepository, PatientRepository patientRepository,
-			DoctorRepository doctorRepository, DoctorAvailabilityRepository availabilityRepository) {
+	public AppointmentService(
+	        AppointmentRepository appointmentRepository,
+	        PatientRepository patientRepository,
+	        DoctorRepository doctorRepository,
+	        DoctorAvailabilityRepository availabilityRepository,
+	        EmailService emailService) {
 
-		this.appointmentRepository = appointmentRepository;
-		this.patientRepository = patientRepository;
-		this.doctorRepository = doctorRepository;
-		this.availabilityRepository = availabilityRepository;
+	    this.appointmentRepository = appointmentRepository;
+	    this.patientRepository = patientRepository;
+	    this.doctorRepository = doctorRepository;
+	    this.availabilityRepository = availabilityRepository;
+	    this.emailService = emailService;
 	}
 
 	/**
@@ -198,11 +208,67 @@ public class AppointmentService {
 			throw ex;
 		}
 
+		// Send booking confirmation email to the patient.
+		String patientEmail = patient.getUser().getEmail();
+
+		String emailSubject = "SlotSure - Appointment Booking Confirmation";
+
+		String emailBody = String.format(
+		        """
+		        Hello %s,
+
+		        Your appointment has been successfully booked!
+
+		        Appointment Details:
+		        Appointment ID: %d
+		        Doctor: %s
+		        Specialization: %s
+		        Date: %s
+		        Start Time: %s
+		        End Time: %s
+		        Consultation Fee: Rs. %s
+		        Status: %s
+
+		        Thank you for choosing SlotSure.
+
+		        Regards,
+		        SlotSure Team
+		        """,
+		        patient.getUser().getFullName(),
+		        savedAppointment.getId(),
+		        doctor.getUser().getFullName(),
+		        doctor.getSpecialization(),
+		        savedAppointment.getAppointmentDate(),
+		        savedAppointment.getStartTime(),
+		        savedAppointment.getEndTime(),
+		        savedAppointment.getConsultationFee(),
+		        savedAppointment.getStatus()
+		);
+
+		try {
+		    emailService.sendEmail(patientEmail, emailSubject, emailBody);
+		} catch (MailException ex) {
+		    logger.error(
+		            "Appointment {} was booked, but confirmation email could not be sent to {}",
+		            savedAppointment.getId(),
+		            patientEmail,
+		            ex
+		    );
+		}
+
 		// Return appointment details.
-		return new AppointmentResponse(savedAppointment.getId(), doctor.getId(), doctor.getUser().getFullName(),
-				doctor.getSpecialization(), savedAppointment.getAppointmentDate(), savedAppointment.getStartTime(),
-				savedAppointment.getEndTime(), savedAppointment.getStatus(), savedAppointment.getConsultationFee(),
-				savedAppointment.getCreatedAt());
+		return new AppointmentResponse(
+		        savedAppointment.getId(),
+		        doctor.getId(),
+		        doctor.getUser().getFullName(),
+		        doctor.getSpecialization(),
+		        savedAppointment.getAppointmentDate(),
+		        savedAppointment.getStartTime(),
+		        savedAppointment.getEndTime(),
+		        savedAppointment.getStatus(),
+		        savedAppointment.getConsultationFee(),
+		        savedAppointment.getCreatedAt()
+		);
 	}
 
 	/**
