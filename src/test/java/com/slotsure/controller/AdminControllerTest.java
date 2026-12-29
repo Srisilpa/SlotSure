@@ -19,6 +19,8 @@ import com.slotsure.security.JwtAuthenticationFilter;
 import com.slotsure.security.JwtService;
 import com.slotsure.security.SecurityConfig;
 import com.slotsure.service.AdminService;
+import com.slotsure.dto.AdminDashboardResponse;
+import com.slotsure.service.AdminDashboardService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -46,6 +48,8 @@ class AdminControllerTest {
 
     @MockitoBean
     private AdminService adminService;
+    @MockitoBean
+    private AdminDashboardService adminDashboardService;
 
     @MockitoBean
     private DoctorRepository doctorRepository;

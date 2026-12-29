@@ -3,6 +3,8 @@ package com.slotsure.controller;
 import com.slotsure.dto.DoctorApplicationResponse;
 import com.slotsure.dto.DoctorStatusUpdateResponse;
 import com.slotsure.service.AdminService;
+import com.slotsure.dto.AdminDashboardResponse;
+import com.slotsure.service.AdminDashboardService;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,9 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AdminDashboardService adminDashboardService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(
+            AdminService adminService,
+            AdminDashboardService adminDashboardService) {
+
         this.adminService = adminService;
+        this.adminDashboardService = adminDashboardService;
     }
 
     @GetMapping("/doctors/pending")
@@ -44,5 +51,9 @@ public class AdminController {
     @PatchMapping("/doctors/{doctorId}/reject")
     public ResponseEntity<DoctorStatusUpdateResponse> rejectDoctor(@PathVariable Long doctorId) {
         return ResponseEntity.ok(adminService.rejectDoctor(doctorId));
+    }
+    @GetMapping("/dashboard")
+    public ResponseEntity<AdminDashboardResponse> getDashboardStatistics() {
+        return ResponseEntity.ok(adminDashboardService.getDashboardStatistics());
     }
 }

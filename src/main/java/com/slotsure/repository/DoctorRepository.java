@@ -71,4 +71,5 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
     Optional<Doctor> findApprovedAndActiveDoctorById(
             @Param("id") Long id,
             @Param("status") DoctorStatus status);
+    long countByStatus(DoctorStatus status);
 }
