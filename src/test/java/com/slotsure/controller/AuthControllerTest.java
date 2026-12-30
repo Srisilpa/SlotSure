@@ -18,6 +18,7 @@ import com.slotsure.security.JwtAuthenticationFilter;
 import com.slotsure.security.JwtService;
 import com.slotsure.security.SecurityConfig;
 import com.slotsure.service.AuthService;
+import com.slotsure.service.PasswordResetService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -32,6 +33,8 @@ class AuthControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @MockitoBean
+    private PasswordResetService passwordResetService;
 
     @MockitoBean
     private AuthService authService;
