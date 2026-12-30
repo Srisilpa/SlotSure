@@ -72,4 +72,26 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
             @Param("id") Long id,
             @Param("status") DoctorStatus status);
     long countByStatus(DoctorStatus status);
+    /**
+     * Retrieves all doctors with their linked user details.
+     */
+    @Query("""
+        SELECT d FROM Doctor d
+        JOIN FETCH d.user
+        ORDER BY d.id DESC
+        """)
+    List<Doctor> findAllWithUser();
+
+    /**
+     * Searches doctors by name, email, or specialization.
+     */
+    @Query("""
+        SELECT d FROM Doctor d
+        JOIN FETCH d.user
+        WHERE LOWER(d.user.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
+           OR LOWER(d.user.email) LIKE LOWER(CONCAT('%', :search, '%'))
+           OR LOWER(d.specialization) LIKE LOWER(CONCAT('%', :search, '%'))
+        ORDER BY d.id DESC
+        """)
+    List<Doctor> searchDoctors(@Param("search") String search);
 }
