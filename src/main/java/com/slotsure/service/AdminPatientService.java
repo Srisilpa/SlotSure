@@ -73,4 +73,40 @@ public class AdminPatientService {
                 patient.getUser().getCreatedAt()
         );
     }
+    /**
+     * Disables a patient account.
+     */
+    @Transactional
+    public AdminPatientResponse disablePatient(Long patientId) {
+
+        if (patientId == null || patientId <= 0) {
+            throw new BadRequestException("Valid patient ID is required");
+        }
+
+        Patient patient = patientRepository.findByIdWithUser(patientId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Patient not found"));
+
+        patient.getUser().setEnabled(false);
+
+        return mapToResponse(patient);
+    }
+    /**
+     * Enables a patient account.
+     */
+    @Transactional
+    public AdminPatientResponse enablePatient(Long patientId) {
+
+        if (patientId == null || patientId <= 0) {
+            throw new BadRequestException("Valid patient ID is required");
+        }
+
+        Patient patient = patientRepository.findByIdWithUser(patientId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Patient not found"));
+
+        patient.getUser().setEnabled(true);
+
+        return mapToResponse(patient);
+    }
 }

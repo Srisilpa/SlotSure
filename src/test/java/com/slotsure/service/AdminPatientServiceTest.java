@@ -144,4 +144,104 @@ class AdminPatientServiceTest {
 
         verify(patientRepository, never()).findById(anyLong());
     }
+    @Test
+    void disablePatient_disablesEnabledPatient() {
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        AdminPatientResponse response =
+                adminPatientService.disablePatient(10L);
+
+        assertThat(patient.getUser().isEnabled()).isFalse();
+        assertThat(response.isEnabled()).isFalse();
+        assertThat(response.getPatientId()).isEqualTo(10L);
+
+        verify(patientRepository).findByIdWithUser(10L);
+    }
+
+    @Test
+    void disablePatient_whenAlreadyDisabled_remainsDisabled() {
+
+        patient.getUser().setEnabled(false);
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        AdminPatientResponse response =
+                adminPatientService.disablePatient(10L);
+
+        assertThat(response.isEnabled()).isFalse();
+    }
+
+    @Test
+    void disablePatient_throwsBadRequest_whenIdIsZero() {
+
+        assertThatThrownBy(() -> adminPatientService.disablePatient(0L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Valid patient ID is required");
+
+        verify(patientRepository, never()).findByIdWithUser(anyLong());
+    }
+
+    @Test
+    void disablePatient_throwsNotFound_whenPatientDoesNotExist() {
+
+        when(patientRepository.findByIdWithUser(999L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminPatientService.disablePatient(999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Patient not found");
+    }
+    @Test
+    void enablePatient_enablesDisabledPatient() {
+
+        patient.getUser().setEnabled(false);
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        AdminPatientResponse response =
+                adminPatientService.enablePatient(10L);
+
+        assertThat(patient.getUser().isEnabled()).isTrue();
+        assertThat(response.isEnabled()).isTrue();
+        assertThat(response.getPatientId()).isEqualTo(10L);
+
+        verify(patientRepository).findByIdWithUser(10L);
+    }
+
+    @Test
+    void enablePatient_whenAlreadyEnabled_remainsEnabled() {
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        AdminPatientResponse response =
+                adminPatientService.enablePatient(10L);
+
+        assertThat(response.isEnabled()).isTrue();
+    }
+
+    @Test
+    void enablePatient_throwsBadRequest_whenIdIsZero() {
+
+        assertThatThrownBy(() -> adminPatientService.enablePatient(0L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Valid patient ID is required");
+
+        verify(patientRepository, never()).findByIdWithUser(anyLong());
+    }
+
+    @Test
+    void enablePatient_throwsNotFound_whenPatientDoesNotExist() {
+
+        when(patientRepository.findByIdWithUser(999L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminPatientService.enablePatient(999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Patient not found");
+    }
 }

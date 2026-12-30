@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,6 +29,7 @@ import com.slotsure.security.JwtService;
 import com.slotsure.security.SecurityConfig;
 import com.slotsure.service.AdminPatientService;
 import com.slotsure.repository.DoctorRepository;
+import com.slotsure.exception.BadRequestException;
 
 @WebMvcTest(AdminPatientController.class)
 @Import({
@@ -62,6 +64,10 @@ class AdminPatientControllerTest {
 
         mockMvc.perform(get("/api/admin/patients/1"))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/admin/patients/1/disable"))
+        .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/admin/patients/1/enable"))
+        .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -76,6 +82,12 @@ class AdminPatientControllerTest {
 
         mockMvc.perform(get("/api/admin/patients/1")
                 .header("Authorization", "Bearer " + doctorToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/admin/patients/1/disable")
+                .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/admin/patients/1/enable")
+                .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isForbidden());
     }
 
@@ -146,6 +158,61 @@ class AdminPatientControllerTest {
                 .andExpect(jsonPath("$.message").value("Patient not found"));
     }
 
+    @Test
+    void enablePatientWithAdminToken_returnsEnabledPatient() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        AdminPatientResponse response = new AdminPatientResponse(
+                10L,
+                101L,
+                "Test Patient",
+                "patient@test.com",
+                "9876543210",
+                true,
+                true,
+                LocalDateTime.of(2026, 12, 1, 10, 0)
+        );
+
+        when(adminPatientService.enablePatient(10L))
+                .thenReturn(response);
+
+        mockMvc.perform(patch("/api/admin/patients/10/enable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patientId").value(10))
+                .andExpect(jsonPath("$.enabled").value(true));
+
+        verify(adminPatientService).enablePatient(10L);
+    }
+
+    @Test
+    void enablePatient_whenNotFound_returns404() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        when(adminPatientService.enablePatient(999L))
+                .thenThrow(new ResourceNotFoundException("Patient not found"));
+
+        mockMvc.perform(patch("/api/admin/patients/999/enable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Patient not found"));
+    }
+
+    @Test
+    void enablePatient_whenInvalidId_returns400() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        when(adminPatientService.enablePatient(0L))
+                .thenThrow(new BadRequestException("Valid patient ID is required"));
+
+        mockMvc.perform(patch("/api/admin/patients/0/enable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Valid patient ID is required"));
+    }
     private AdminPatientResponse createPatientResponse() {
 
         return new AdminPatientResponse(
@@ -168,5 +235,60 @@ class AdminPatientControllerTest {
         user.setRole(role);
 
         return jwtService.generateToken(user);
+    }
+    @Test
+    void disablePatientWithAdminToken_returnsDisabledPatient() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        AdminPatientResponse response = new AdminPatientResponse(
+                10L,
+                101L,
+                "Test Patient",
+                "patient@test.com",
+                "9876543210",
+                false,
+                true,
+                LocalDateTime.of(2026, 12, 1, 10, 0)
+        );
+
+        when(adminPatientService.disablePatient(10L))
+                .thenReturn(response);
+
+        mockMvc.perform(patch("/api/admin/patients/10/disable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patientId").value(10))
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        verify(adminPatientService).disablePatient(10L);
+    }
+
+    @Test
+    void disablePatient_whenNotFound_returns404() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        when(adminPatientService.disablePatient(999L))
+                .thenThrow(new ResourceNotFoundException("Patient not found"));
+
+        mockMvc.perform(patch("/api/admin/patients/999/disable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Patient not found"));
+    }
+
+    @Test
+    void disablePatient_whenInvalidId_returns400() throws Exception {
+
+        String adminToken = createToken(99L, "admin@slotsure.com", Role.ADMIN);
+
+        when(adminPatientService.disablePatient(0L))
+                .thenThrow(new BadRequestException("Valid patient ID is required"));
+
+        mockMvc.perform(patch("/api/admin/patients/0/disable")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Valid patient ID is required"));
     }
 }

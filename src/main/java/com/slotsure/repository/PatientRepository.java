@@ -44,4 +44,13 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
         ORDER BY p.id DESC
         """)
     List<Patient> searchPatients(@Param("search") String search);
+    /**
+     * Finds a patient by ID with the linked user details.
+     */
+    @Query("""
+        SELECT p FROM Patient p
+        JOIN FETCH p.user
+        WHERE p.id = :patientId
+        """)
+    Optional<Patient> findByIdWithUser(@Param("patientId") Long patientId);
 }

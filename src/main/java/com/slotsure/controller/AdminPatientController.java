@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PatchMapping;
 
 import com.slotsure.dto.AdminPatientResponse;
 import com.slotsure.service.AdminPatientService;
@@ -48,5 +49,25 @@ public class AdminPatientController {
 
         return ResponseEntity.ok(
                 adminPatientService.getPatientById(patientId));
+    }
+    /**
+     * Disables a patient account.
+     */
+    @PatchMapping("/{patientId}/disable")
+    public ResponseEntity<AdminPatientResponse> disablePatient(
+            @PathVariable Long patientId) {
+
+        return ResponseEntity.ok(
+                adminPatientService.disablePatient(patientId));
+    }
+    /**
+     * Enables a patient account.
+     */
+    @PatchMapping("/{patientId}/enable")
+    public ResponseEntity<AdminPatientResponse> enablePatient(
+            @PathVariable Long patientId) {
+
+        return ResponseEntity.ok(
+                adminPatientService.enablePatient(patientId));
     }
 }
