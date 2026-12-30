@@ -1,3 +1,4 @@
+
 package com.slotsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,8 +25,10 @@ import com.slotsure.repository.DoctorRepository;
 import com.slotsure.repository.PatientRepository;
 import com.slotsure.repository.UserRepository;
 import com.slotsure.security.JwtService;
+
 import java.math.BigDecimal;
 import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +50,9 @@ class AuthServiceTest {
     @Mock
     private DoctorRepository doctorRepository;
 
+    @Mock
+    private EmailVerificationService emailVerificationService;
+
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private AuthService authService;
@@ -54,9 +60,19 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
-        jwtService = new JwtService("test-secret-key-for-slotsure-unit-tests-256-bits", 3600000L);
+        jwtService = new JwtService(
+                "test-secret-key-for-slotsure-unit-tests-256-bits",
+                3600000L
+        );
+
         authService = new AuthService(
-                userRepository, patientRepository, doctorRepository, passwordEncoder, jwtService);
+                userRepository,
+                patientRepository,
+                doctorRepository,
+                passwordEncoder,
+                jwtService,
+                emailVerificationService
+        );
     }
 
     @Test
@@ -69,11 +85,13 @@ class AuthServiceTest {
         request.setPhoneNumber("9876543210");
 
         when(userRepository.existsByEmail("anita@example.com")).thenReturn(false);
+
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
             user.setId(1L);
             return user;
         });
+
         when(patientRepository.save(any(Patient.class))).thenAnswer(invocation -> {
             Patient patient = invocation.getArgument(0);
             patient.setId(10L);
@@ -84,19 +102,24 @@ class AuthServiceTest {
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());
+
         User savedUser = userCaptor.getValue();
 
         assertThat(savedUser.getEmail()).isEqualTo("anita@example.com");
         assertThat(savedUser.getPassword()).isNotEqualTo("secret123");
         assertThat(passwordEncoder.matches("secret123", savedUser.getPassword())).isTrue();
         assertThat(savedUser.getRole()).isEqualTo(Role.PATIENT);
+        assertThat(savedUser.isEmailVerified()).isFalse();
 
         verify(patientRepository).save(any(Patient.class));
         verify(doctorRepository, never()).save(any(Doctor.class));
 
+        verify(emailVerificationService).sendVerificationOtp(savedUser);
+
         assertThat(response.getUserId()).isEqualTo(1L);
         assertThat(response.getProfileId()).isEqualTo(10L);
         assertThat(response.getRole()).isEqualTo(Role.PATIENT);
+        assertThat(response.getMessage()).contains("verification OTP");
     }
 
     @Test
@@ -112,11 +135,13 @@ class AuthServiceTest {
         request.setConsultationFee(new BigDecimal("750.00"));
 
         when(userRepository.existsByEmail("vikram@example.com")).thenReturn(false);
+
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
             user.setId(2L);
             return user;
         });
+
         when(doctorRepository.save(any(Doctor.class))).thenAnswer(invocation -> {
             Doctor doctor = invocation.getArgument(0);
             doctor.setId(20L);
@@ -130,13 +155,22 @@ class AuthServiceTest {
         verify(patientRepository, never()).save(any(Patient.class));
 
         Doctor savedDoctor = doctorCaptor.getValue();
+
         assertThat(savedDoctor.getStatus()).isEqualTo(DoctorStatus.PENDING);
         assertThat(savedDoctor.isActive()).isFalse();
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+
+        assertThat(userCaptor.getValue().isEmailVerified()).isFalse();
+
+        verify(emailVerificationService).sendVerificationOtp(userCaptor.getValue());
 
         assertThat(response.getUserId()).isEqualTo(2L);
         assertThat(response.getProfileId()).isEqualTo(20L);
         assertThat(response.getRole()).isEqualTo(Role.DOCTOR);
-        assertThat(response.getMessage()).isEqualTo("Doctor registered successfully. Pending admin approval");
+        assertThat(response.getMessage()).contains("verify your email");
+        assertThat(response.getMessage()).contains("pending admin approval");
     }
 
     @Test
@@ -155,6 +189,7 @@ class AuthServiceTest {
                 .hasMessageContaining("taken@example.com");
 
         verify(userRepository, never()).save(any(User.class));
+        verify(emailVerificationService, never()).sendVerificationOtp(any(User.class));
     }
 
     @Test
@@ -170,6 +205,7 @@ class AuthServiceTest {
                 .hasMessageContaining("ADMIN");
 
         verify(userRepository, never()).save(any(User.class));
+        verify(emailVerificationService, never()).sendVerificationOtp(any(User.class));
     }
 
     @Test
@@ -188,6 +224,8 @@ class AuthServiceTest {
                     BadRequestException badRequest = (BadRequestException) ex;
                     assertThat(badRequest.getFieldErrors()).containsKey("phoneNumber");
                 });
+
+        verify(emailVerificationService, never()).sendVerificationOtp(any(User.class));
     }
 
     @Test
@@ -205,14 +243,25 @@ class AuthServiceTest {
                 .satisfies(ex -> {
                     BadRequestException badRequest = (BadRequestException) ex;
                     assertThat(badRequest.getFieldErrors()).containsKeys(
-                            "specialization", "qualification", "experience", "consultationFee");
+                            "specialization",
+                            "qualification",
+                            "experience",
+                            "consultationFee"
+                    );
                 });
+
+        verify(emailVerificationService, never()).sendVerificationOtp(any(User.class));
     }
 
     @Test
     void loginPatient_returnsJwtTokenAndUserDetails() {
-        User user = createUser(1L, "Anita Sharma", "anita@example.com", "secret123", Role.PATIENT, true);
-        when(userRepository.findByEmail("anita@example.com")).thenReturn(Optional.of(user));
+        User user = createUser(
+                1L, "Anita Sharma", "anita@example.com",
+                "secret123", Role.PATIENT, true
+        );
+
+        when(userRepository.findByEmail("anita@example.com"))
+                .thenReturn(Optional.of(user));
 
         LoginRequest request = new LoginRequest();
         request.setEmail("Anita@Example.com");
@@ -232,16 +281,44 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginUnverifiedUser_throwsAccountStatusException() {
+        User user = createUser(
+                6L, "Unverified Patient", "unverified@example.com",
+                "secret123", Role.PATIENT, true
+        );
+
+        user.setEmailVerified(false);
+
+        when(userRepository.findByEmail("unverified@example.com"))
+                .thenReturn(Optional.of(user));
+
+        LoginRequest request = new LoginRequest();
+        request.setEmail("unverified@example.com");
+        request.setPassword("secret123");
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(AccountStatusException.class)
+                .hasMessage("Please verify your email before logging in");
+    }
+
+    @Test
     void loginApprovedDoctor_returnsJwtToken() {
-        User user = createUser(2L, "Dr. Vikram Rao", "vikram@example.com", "doctorPass1", Role.DOCTOR, true);
+        User user = createUser(
+                2L, "Dr. Vikram Rao", "vikram@example.com",
+                "doctorPass1", Role.DOCTOR, true
+        );
+
         Doctor doctor = new Doctor();
         doctor.setId(20L);
         doctor.setUser(user);
         doctor.setStatus(DoctorStatus.APPROVED);
         doctor.setActive(true);
 
-        when(userRepository.findByEmail("vikram@example.com")).thenReturn(Optional.of(user));
-        when(doctorRepository.findByUserId(2L)).thenReturn(Optional.of(doctor));
+        when(userRepository.findByEmail("vikram@example.com"))
+                .thenReturn(Optional.of(user));
+
+        when(doctorRepository.findByUserId(2L))
+                .thenReturn(Optional.of(doctor));
 
         LoginRequest request = new LoginRequest();
         request.setEmail("vikram@example.com");
@@ -256,14 +333,21 @@ class AuthServiceTest {
 
     @Test
     void loginPendingDoctor_throwsAccountStatusException() {
-        User user = createUser(3L, "Dr. Pending", "pending@example.com", "doctorPass1", Role.DOCTOR, true);
+        User user = createUser(
+                3L, "Dr. Pending", "pending@example.com",
+                "doctorPass1", Role.DOCTOR, true
+        );
+
         Doctor doctor = new Doctor();
         doctor.setId(30L);
         doctor.setUser(user);
         doctor.setStatus(DoctorStatus.PENDING);
 
-        when(userRepository.findByEmail("pending@example.com")).thenReturn(Optional.of(user));
-        when(doctorRepository.findByUserId(3L)).thenReturn(Optional.of(doctor));
+        when(userRepository.findByEmail("pending@example.com"))
+                .thenReturn(Optional.of(user));
+
+        when(doctorRepository.findByUserId(3L))
+                .thenReturn(Optional.of(doctor));
 
         LoginRequest request = new LoginRequest();
         request.setEmail("pending@example.com");
@@ -276,14 +360,21 @@ class AuthServiceTest {
 
     @Test
     void loginRejectedDoctor_throwsAccountStatusException() {
-        User user = createUser(4L, "Dr. Rejected", "rejected@example.com", "doctorPass1", Role.DOCTOR, true);
+        User user = createUser(
+                4L, "Dr. Rejected", "rejected@example.com",
+                "doctorPass1", Role.DOCTOR, true
+        );
+
         Doctor doctor = new Doctor();
         doctor.setId(40L);
         doctor.setUser(user);
         doctor.setStatus(DoctorStatus.REJECTED);
 
-        when(userRepository.findByEmail("rejected@example.com")).thenReturn(Optional.of(user));
-        when(doctorRepository.findByUserId(4L)).thenReturn(Optional.of(doctor));
+        when(userRepository.findByEmail("rejected@example.com"))
+                .thenReturn(Optional.of(user));
+
+        when(doctorRepository.findByUserId(4L))
+                .thenReturn(Optional.of(doctor));
 
         LoginRequest request = new LoginRequest();
         request.setEmail("rejected@example.com");
@@ -296,7 +387,8 @@ class AuthServiceTest {
 
     @Test
     void login_throwsInvalidCredentialsException_whenEmailNotFoundOrPasswordMismatch() {
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("missing@example.com"))
+                .thenReturn(Optional.empty());
 
         LoginRequest missingEmailRequest = new LoginRequest();
         missingEmailRequest.setEmail("missing@example.com");
@@ -306,8 +398,13 @@ class AuthServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class)
                 .hasMessage("Invalid email or password");
 
-        User user = createUser(5L, "Anita Sharma", "anita@example.com", "correctPass", Role.PATIENT, true);
-        when(userRepository.findByEmail("anita@example.com")).thenReturn(Optional.of(user));
+        User user = createUser(
+                5L, "Anita Sharma", "anita@example.com",
+                "correctPass", Role.PATIENT, true
+        );
+
+        when(userRepository.findByEmail("anita@example.com"))
+                .thenReturn(Optional.of(user));
 
         LoginRequest wrongPassRequest = new LoginRequest();
         wrongPassRequest.setEmail("anita@example.com");
@@ -318,7 +415,14 @@ class AuthServiceTest {
                 .hasMessage("Invalid email or password");
     }
 
-    private User createUser(Long id, String fullName, String email, String rawPassword, Role role, boolean enabled) {
+    private User createUser(
+            Long id,
+            String fullName,
+            String email,
+            String rawPassword,
+            Role role,
+            boolean enabled) {
+
         User user = new User();
         user.setId(id);
         user.setFullName(fullName);
@@ -326,6 +430,8 @@ class AuthServiceTest {
         user.setPassword(passwordEncoder.encode(rawPassword));
         user.setRole(role);
         user.setEnabled(enabled);
+        user.setEmailVerified(true);
+
         return user;
     }
 }

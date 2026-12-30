@@ -1,3 +1,4 @@
+
 package com.slotsure.service;
 
 import com.slotsure.dto.LoginRequest;
@@ -17,8 +18,10 @@ import com.slotsure.repository.DoctorRepository;
 import com.slotsure.repository.PatientRepository;
 import com.slotsure.repository.UserRepository;
 import com.slotsure.security.JwtService;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,17 +38,20 @@ public class AuthService {
     private final DoctorRepository doctorRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final EmailVerificationService emailVerificationService;
 
     public AuthService(UserRepository userRepository,
                        PatientRepository patientRepository,
                        DoctorRepository doctorRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       EmailVerificationService emailVerificationService) {
         this.userRepository = userRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     /**
@@ -61,6 +67,7 @@ public class AuthService {
         }
 
         String normalizedEmail = request.getEmail().trim().toLowerCase();
+
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new DuplicateEmailException("Email is already registered: " + normalizedEmail);
         }
@@ -81,7 +88,10 @@ public class AuthService {
             Patient patient = new Patient();
             patient.setUser(savedUser);
             patient.setPhoneNumber(request.getPhoneNumber().trim());
+
             Patient savedPatient = patientRepository.save(patient);
+
+            emailVerificationService.sendVerificationOtp(savedUser);
 
             return new RegisterResponse(
                     savedUser.getId(),
@@ -89,7 +99,7 @@ public class AuthService {
                     savedUser.getFullName(),
                     savedUser.getEmail(),
                     savedUser.getRole(),
-                    "Patient registered successfully"
+                    "Patient registered successfully. Please check your email for the verification OTP."
             );
         }
 
@@ -101,7 +111,10 @@ public class AuthService {
         doctor.setConsultationFee(request.getConsultationFee());
         doctor.setStatus(DoctorStatus.PENDING);
         doctor.setActive(false);
+
         Doctor savedDoctor = doctorRepository.save(doctor);
+
+        emailVerificationService.sendVerificationOtp(savedUser);
 
         return new RegisterResponse(
                 savedUser.getId(),
@@ -109,7 +122,7 @@ public class AuthService {
                 savedUser.getFullName(),
                 savedUser.getEmail(),
                 savedUser.getRole(),
-                "Doctor registered successfully. Pending admin approval"
+                "Doctor registered successfully. Please verify your email. Your account is also pending admin approval."
         );
     }
 
@@ -131,6 +144,11 @@ public class AuthService {
         if (!user.isEnabled()) {
             throw new AccountStatusException("Account is disabled");
         }
+        if (!user.isEmailVerified()) {
+            throw new AccountStatusException(
+                    "Please verify your email before logging in"
+            );
+        }
 
         if (user.getRole() == Role.DOCTOR) {
             Doctor doctor = doctorRepository.findByUserId(user.getId())
@@ -139,9 +157,11 @@ public class AuthService {
             if (doctor.getStatus() == DoctorStatus.PENDING) {
                 throw new AccountStatusException("Doctor account is pending admin approval");
             }
+
             if (doctor.getStatus() == DoctorStatus.REJECTED) {
                 throw new AccountStatusException("Doctor account has been rejected");
             }
+
             if (doctor.getStatus() != DoctorStatus.APPROVED) {
                 throw new AccountStatusException("Doctor account is not approved for login");
             }
@@ -172,12 +192,15 @@ public class AuthService {
             if (!StringUtils.hasText(request.getSpecialization())) {
                 errors.put("specialization", "Specialization is required for doctor registration");
             }
+
             if (!StringUtils.hasText(request.getQualification())) {
                 errors.put("qualification", "Qualification is required for doctor registration");
             }
+
             if (request.getExperience() == null) {
                 errors.put("experience", "Experience is required for doctor registration");
             }
+
             if (request.getConsultationFee() == null) {
                 errors.put("consultationFee", "Consultation fee is required for doctor registration");
             }
