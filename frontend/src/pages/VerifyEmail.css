@@ -1,0 +1,138 @@
+
+.verify-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 25px 16px;
+  background: linear-gradient(135deg, #effaf9, #f4f8fc);
+  font-family: Arial, sans-serif;
+}
+
+.verify-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 40px;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #17324d12;
+}
+
+.verify-logo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  color: #087e8b;
+  font-size: 26px;
+  font-weight: 800;
+  text-decoration: none;
+  margin-bottom: 30px;
+}
+
+.verify-card h2 {
+  text-align: center;
+  color: #17324d;
+  font-size: 27px;
+  margin-bottom: 10px;
+}
+
+.verify-subtitle {
+  text-align: center;
+  color: #758597;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 28px;
+}
+
+.verify-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.verify-card label {
+  color: #34495e;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+
+.verify-card input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #dce5eb;
+  border-radius: 8px;
+  outline: none;
+  font-size: 15px;
+  margin-bottom: 20px;
+}
+
+.verify-card input:focus {
+  border-color: #087e8b;
+  box-shadow: 0 0 0 3px #087e8b18;
+}
+
+.verify-card form button,
+.resend-btn {
+  padding: 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.verify-card form button {
+  background: #087e8b;
+  color: white;
+}
+
+.verify-card form button:disabled,
+.resend-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.resend-btn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  background: #e6f5f4;
+  color: #087e8b;
+}
+
+.verify-error {
+  color: #c62828;
+  background: #fff0f0;
+  padding: 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  margin-bottom: 15px;
+}
+
+.verify-success {
+  color: #187a43;
+  background: #eaf7ef;
+  padding: 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  margin-bottom: 15px;
+}
+
+.verify-login {
+  text-align: center;
+  margin-top: 25px;
+  color: #758597;
+  font-size: 14px;
+}
+
+.verify-login a {
+  color: #087e8b;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (max-width: 480px) {
+  .verify-card {
+    padding: 28px 22px;
+  }
+}

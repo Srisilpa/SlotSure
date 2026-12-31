@@ -1,0 +1,135 @@
+.doctor-details-page {
+  min-height: 100vh;
+  background: #f5f8fc;
+  padding: 40px;
+  color: #17324d;
+}
+
+.back-doctors-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #087e8b;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 25px;
+}
+
+.back-doctors-link:hover {
+  color: #06636e;
+}
+
+.doctor-profile-card {
+  max-width: 800px;
+  margin: 15px auto;
+  background: white;
+  border: 1px solid #edf0f4;
+  border-radius: 17px;
+  padding: 40px;
+  box-shadow: 0 8px 25px rgba(23, 50, 77, 0.05);
+}
+
+.doctor-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding-bottom: 30px;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.doctor-profile-avatar {
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: #e8f7f7;
+  color: #087e8b;
+  display: grid;
+  place-items: center;
+}
+
+.doctor-profile-header h1 {
+  font-size: 26px;
+  margin: 0 0 10px;
+}
+
+.doctor-profile-header p {
+  color: #087e8b;
+  font-weight: 600;
+  margin: 0;
+}
+
+.doctor-profile-information {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding: 30px 0;
+}
+
+.profile-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-info-item span {
+  color: #8493a3;
+  font-size: 13px;
+}
+
+.profile-info-item strong {
+  font-size: 15px;
+  color: #34495e;
+}
+
+.profile-info-item .profile-fee {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #087e8b;
+}
+
+.doctor-profile-actions {
+  border-top: 1px solid #edf0f4;
+  padding-top: 25px;
+}
+
+.doctor-profile-actions button {
+  width: 100%;
+  padding: 14px;
+  background: #087e8b;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.doctor-profile-actions button:hover {
+  background: #06636e;
+}
+
+.doctor-profile-error {
+  color: #d9534f;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 650px) {
+  .doctor-details-page {
+    padding: 20px 15px;
+  }
+
+  .doctor-profile-card {
+    padding: 25px 20px;
+  }
+
+  .doctor-profile-information {
+    grid-template-columns: 1fr;
+  }
+
+  .doctor-profile-header h1 {
+    font-size: 21px;
+  }
+}

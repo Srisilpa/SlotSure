@@ -1,0 +1,266 @@
+.patient-dashboard {
+  display: flex;
+  min-height: 100vh;
+  background: #f5f8fc;
+  color: #17324d;
+}
+
+/* Sidebar */
+.patient-sidebar {
+  width: 250px;
+  background: #ffffff;
+  padding: 30px 20px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #e8edf3;
+  position: fixed;
+  height: 100vh;
+}
+
+.patient-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #087e8b;
+  font-size: 24px;
+  font-weight: 800;
+  text-decoration: none;
+  margin-bottom: 55px;
+}
+
+.sidebar-label {
+  color: #9aa8b7;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 15px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 14px;
+  color: #637487;
+  text-decoration: none;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: 0.2s;
+}
+
+.sidebar-link:hover,
+.sidebar-link.active {
+  background: #e8f7f7;
+  color: #087e8b;
+}
+
+.sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border: none;
+  background: transparent;
+  color: #d9534f;
+  padding: 13px 14px;
+  margin-top: auto;
+  cursor: pointer;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Main content */
+.patient-main {
+  flex: 1;
+  margin-left: 250px;
+  padding: 35px 45px;
+}
+
+.patient-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.patient-header h2 {
+  font-size: 23px;
+  margin: 0 0 7px;
+}
+
+.patient-header p {
+  color: #8493a3;
+  margin: 0;
+  font-size: 14px;
+}
+
+.patient-avatar {
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+  background: #087e8b;
+  color: white;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+/* Welcome section */
+.patient-welcome {
+  background: linear-gradient(120deg, #087e8b, #13a6a0);
+  border-radius: 17px;
+  padding: 40px;
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.patient-welcome span {
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.patient-welcome h1 {
+  font-size: 32px;
+  margin: 12px 0;
+}
+
+.patient-welcome p {
+  max-width: 480px;
+  line-height: 1.7;
+  font-size: 14px;
+  opacity: 0.9;
+}
+
+.patient-welcome > svg {
+  opacity: 0.85;
+  margin-right: 25px;
+}
+
+/* Statistics */
+.patient-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-bottom: 35px;
+}
+
+.patient-stat-card {
+  background: white;
+  padding: 23px;
+  border-radius: 13px;
+  border: 1px solid #edf0f4;
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  background: #e8f7f7;
+  color: #087e8b;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  margin-bottom: 17px;
+}
+
+.patient-stat-card h3 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+
+.patient-stat-card p {
+  color: #8493a3;
+  font-size: 13px;
+  margin: 0;
+}
+
+/* Quick actions */
+.patient-quick-actions h2 {
+  font-size: 21px;
+  margin-bottom: 20px;
+}
+
+.quick-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.quick-action-card {
+  background: white;
+  border: 1px solid #edf0f4;
+  border-radius: 13px;
+  padding: 25px;
+  color: #087e8b;
+}
+
+.quick-action-card h3 {
+  color: #17324d;
+  font-size: 16px;
+  margin: 17px 0 8px;
+}
+
+.quick-action-card p {
+  color: #8493a3;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .patient-stats,
+  .quick-action-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-main {
+    padding: 25px;
+  }
+}
+
+@media (max-width: 600px) {
+  .patient-sidebar {
+    width: 70px;
+    padding: 25px 10px;
+  }
+
+  .patient-logo span,
+  .sidebar-label,
+  .sidebar-link:not(.active),
+  .sidebar-link {
+    font-size: 0;
+  }
+
+  .patient-logo {
+    justify-content: center;
+  }
+
+  .patient-main {
+    margin-left: 70px;
+    padding: 20px 15px;
+  }
+
+  .patient-welcome {
+    padding: 25px;
+  }
+
+  .patient-welcome h1 {
+    font-size: 24px;
+  }
+
+  .patient-welcome > svg {
+    display: none;
+  }
+}
