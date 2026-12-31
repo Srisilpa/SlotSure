@@ -12,6 +12,7 @@ import com.slotsure.entity.Role;
 import com.slotsure.entity.User;
 import com.slotsure.exception.AccountStatusException;
 import com.slotsure.exception.BadRequestException;
+import com.slotsure.exception.ConflictException;
 import com.slotsure.exception.DuplicateEmailException;
 import com.slotsure.exception.InvalidCredentialsException;
 import com.slotsure.repository.DoctorRepository;
@@ -40,12 +41,14 @@ public class AuthService {
     private final JwtService jwtService;
     private final EmailVerificationService emailVerificationService;
 
-    public AuthService(UserRepository userRepository,
-                       PatientRepository patientRepository,
-                       DoctorRepository doctorRepository,
-                       PasswordEncoder passwordEncoder,
-                       JwtService jwtService,
-                       EmailVerificationService emailVerificationService) {
+    public AuthService(
+            UserRepository userRepository,
+            PatientRepository patientRepository,
+            DoctorRepository doctorRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            EmailVerificationService emailVerificationService) {
+
         this.userRepository = userRepository;
         this.patientRepository = patientRepository;
         this.doctorRepository = doctorRepository;
@@ -55,24 +58,44 @@ public class AuthService {
     }
 
     /**
-     * Registers a new PATIENT or DOCTOR user along with their role-specific profile.
-     *
-     * @param request validated registration details
-     * @return summary of the registered account
+     * Registers a new PATIENT or DOCTOR account.
      */
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
+
         if (request.getRole() == Role.ADMIN) {
-            throw new BadRequestException("Public registration is not allowed for ADMIN role");
+            throw new BadRequestException(
+                    "Public registration is not allowed for ADMIN role"
+            );
         }
 
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        String normalizedEmail = request.getEmail()
+                .trim()
+                .toLowerCase();
 
         if (userRepository.existsByEmail(normalizedEmail)) {
-            throw new DuplicateEmailException("Email is already registered: " + normalizedEmail);
+            throw new DuplicateEmailException(
+                    "Email is already registered: " + normalizedEmail
+            );
         }
 
         validateRoleSpecificFields(request);
+
+        // Normalize and validate patient phone number before saving.
+        String normalizedPhone = null;
+
+        if (request.getRole() == Role.PATIENT) {
+
+            normalizedPhone = normalizePhoneNumber(
+                    request.getPhoneNumber()
+            );
+
+            if (userRepository.existsByPhoneNumber(normalizedPhone)) {
+                throw new ConflictException(
+                        "Phone number is already registered"
+                );
+            }
+        }
 
         User user = new User();
         user.setFullName(request.getFullName().trim());
@@ -82,12 +105,19 @@ public class AuthService {
         user.setEnabled(true);
         user.setEmailVerified(false);
 
+        if (request.getRole() == Role.PATIENT) {
+            user.setPhoneNumber(normalizedPhone);
+            user.setPhoneVerified(false);
+        }
+
         User savedUser = userRepository.save(user);
 
+        // Patient registration
         if (request.getRole() == Role.PATIENT) {
+
             Patient patient = new Patient();
             patient.setUser(savedUser);
-            patient.setPhoneNumber(request.getPhoneNumber().trim());
+            patient.setPhoneNumber(normalizedPhone);
 
             Patient savedPatient = patientRepository.save(patient);
 
@@ -103,6 +133,7 @@ public class AuthService {
             );
         }
 
+        // Doctor registration
         Doctor doctor = new Doctor();
         doctor.setUser(savedUser);
         doctor.setSpecialization(request.getSpecialization().trim());
@@ -127,23 +158,33 @@ public class AuthService {
     }
 
     /**
-     * Authenticates a user by email and password, enforcing doctor approval rules,
-     * and returns a signed JWT on success.
+     * Authenticates a user using email and password.
      */
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
+
+        String normalizedEmail = request.getEmail()
+                .trim()
+                .toLowerCase();
 
         User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+                .orElseThrow(() -> new InvalidCredentialsException(
+                        "Invalid email or password"
+                ));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new InvalidCredentialsException("Invalid email or password");
+        if (!passwordEncoder.matches(
+                request.getPassword(),
+                user.getPassword())) {
+
+            throw new InvalidCredentialsException(
+                    "Invalid email or password"
+            );
         }
 
         if (!user.isEnabled()) {
             throw new AccountStatusException("Account is disabled");
         }
+
         if (!user.isEmailVerified()) {
             throw new AccountStatusException(
                     "Please verify your email before logging in"
@@ -151,19 +192,28 @@ public class AuthService {
         }
 
         if (user.getRole() == Role.DOCTOR) {
+
             Doctor doctor = doctorRepository.findByUserId(user.getId())
-                    .orElseThrow(() -> new AccountStatusException("Doctor profile not found"));
+                    .orElseThrow(() -> new AccountStatusException(
+                            "Doctor profile not found"
+                    ));
 
             if (doctor.getStatus() == DoctorStatus.PENDING) {
-                throw new AccountStatusException("Doctor account is pending admin approval");
+                throw new AccountStatusException(
+                        "Doctor account is pending admin approval"
+                );
             }
 
             if (doctor.getStatus() == DoctorStatus.REJECTED) {
-                throw new AccountStatusException("Doctor account has been rejected");
+                throw new AccountStatusException(
+                        "Doctor account has been rejected"
+                );
             }
 
             if (doctor.getStatus() != DoctorStatus.APPROVED) {
-                throw new AccountStatusException("Doctor account is not approved for login");
+                throw new AccountStatusException(
+                        "Doctor account is not approved for login"
+                );
             }
         }
 
@@ -181,33 +231,81 @@ public class AuthService {
         );
     }
 
+    /**
+     * Validates role-specific registration fields.
+     */
     private void validateRoleSpecificFields(RegisterRequest request) {
+
         Map<String, String> errors = new LinkedHashMap<>();
 
         if (request.getRole() == Role.PATIENT) {
+
             if (!StringUtils.hasText(request.getPhoneNumber())) {
-                errors.put("phoneNumber", "Phone number is required for patient registration");
+                errors.put(
+                        "phoneNumber",
+                        "Phone number is required for patient registration"
+                );
             }
+
         } else if (request.getRole() == Role.DOCTOR) {
+
             if (!StringUtils.hasText(request.getSpecialization())) {
-                errors.put("specialization", "Specialization is required for doctor registration");
+                errors.put(
+                        "specialization",
+                        "Specialization is required for doctor registration"
+                );
             }
 
             if (!StringUtils.hasText(request.getQualification())) {
-                errors.put("qualification", "Qualification is required for doctor registration");
+                errors.put(
+                        "qualification",
+                        "Qualification is required for doctor registration"
+                );
             }
 
             if (request.getExperience() == null) {
-                errors.put("experience", "Experience is required for doctor registration");
+                errors.put(
+                        "experience",
+                        "Experience is required for doctor registration"
+                );
             }
 
             if (request.getConsultationFee() == null) {
-                errors.put("consultationFee", "Consultation fee is required for doctor registration");
+                errors.put(
+                        "consultationFee",
+                        "Consultation fee is required for doctor registration"
+                );
             }
         }
 
         if (!errors.isEmpty()) {
-            throw new BadRequestException("Validation failed", errors);
+            throw new BadRequestException(
+                    "Validation failed",
+                    errors
+            );
         }
+    }
+
+    /**
+     * Converts Indian 10-digit numbers into E.164 format
+     * and validates international phone numbers.
+     */
+    private String normalizePhoneNumber(String phoneNumber) {
+
+        String phone = phoneNumber.trim();
+
+        // Indian 10-digit number
+        if (phone.matches("^[6-9][0-9]{9}$")) {
+            return "+91" + phone;
+        }
+
+        // International E.164 number
+        if (phone.matches("^\\+[1-9][0-9]{7,14}$")) {
+            return phone;
+        }
+
+        throw new BadRequestException(
+                "Please provide a valid phone number with country code"
+        );
     }
 }
