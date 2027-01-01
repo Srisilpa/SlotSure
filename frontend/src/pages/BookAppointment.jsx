@@ -88,7 +88,7 @@ function BookAppointment() {
         '/appointments',
         {
           doctorId: Number(id),
-          date: selectedDate,
+          appointmentDate: selectedDate,
           startTime: selectedSlot,
         },
         {
@@ -103,17 +103,24 @@ function BookAppointment() {
       );
 
       setSelectedSlot('');
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to book appointment. Please try another slot.'
-      );
+	  } catch (err) {
+	    setError(
+	      err.response?.data?.message ||
+	      'Unable to book appointment. Please try another slot.'
+	    );
 
-      // Refresh slots in case another patient booked this slot.
-      handleDateChange(selectedDate);
-    } finally {
-      setBooking(false);
-    }
+	    // Refresh slots without clearing the error message.
+	    try {
+	      const response = await api.get(
+	        `/doctors/${id}/availability/${selectedDate}`
+	      );
+	      setSlots(response.data || []);
+	    } catch (refreshError) {
+	      console.error('Unable to refresh available slots:', refreshError);
+	    }
+	  } finally {
+	    setBooking(false);
+	  }
   };
 
   if (loading) {

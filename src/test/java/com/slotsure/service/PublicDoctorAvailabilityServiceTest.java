@@ -2,12 +2,15 @@
 package com.slotsure.service;
 
 import com.slotsure.dto.AvailableTimeSlotResponse;
+import com.slotsure.entity.Appointment;
+import com.slotsure.entity.AppointmentStatus;
 import com.slotsure.entity.Doctor;
 import com.slotsure.entity.DoctorAvailability;
 import com.slotsure.entity.DoctorStatus;
 import com.slotsure.entity.User;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.ResourceNotFoundException;
+import com.slotsure.repository.AppointmentRepository;
 import com.slotsure.repository.DoctorAvailabilityRepository;
 import com.slotsure.repository.DoctorRepository;
 
@@ -24,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,13 +39,14 @@ class PublicDoctorAvailabilityServiceTest {
     @Mock
     private DoctorAvailabilityRepository availabilityRepository;
 
+    @Mock
+    private AppointmentRepository appointmentRepository;
+
     @InjectMocks
     private PublicDoctorAvailabilityService availabilityService;
 
     private Doctor doctor;
     private User user;
-
-    
 
     private void mockApprovedDoctor(Long doctorId) {
 
@@ -162,6 +167,11 @@ class PublicDoctorAvailabilityServiceTest {
                         doctorId, date))
                 .thenReturn(List.of(availability));
 
+        when(appointmentRepository
+                .findByDoctor_IdAndAppointmentDateAndStatusInOrderByStartTimeAsc(
+                        eq(doctorId), eq(date), anyList()))
+                .thenReturn(List.of());
+
         List<AvailableTimeSlotResponse> result =
                 availabilityService.getAvailableSlots(doctorId, date);
 
@@ -180,7 +190,44 @@ class PublicDoctorAvailabilityServiceTest {
         assertEquals(LocalTime.of(11, 0), result.get(3).getEndTime());
     }
 
-    // 6. Incomplete slots should not be generated.
+    // 6. Booked slots should not be returned.
+    @Test
+    void getAvailableSlotsShouldExcludeBookedSlots() {
+
+        Long doctorId = 1L;
+        LocalDate date = LocalDate.now().plusDays(1);
+
+        mockApprovedDoctor(doctorId);
+
+        DoctorAvailability availability =
+                mockAvailability("09:00", "11:00", 30);
+
+        when(availabilityRepository
+                .findByDoctorIdAndAvailableDateOrderByStartTimeAsc(
+                        doctorId, date))
+                .thenReturn(List.of(availability));
+
+        Appointment bookedAppointment = mock(Appointment.class);
+
+        when(bookedAppointment.getStartTime())
+                .thenReturn(LocalTime.of(9, 30));
+
+        when(appointmentRepository
+                .findByDoctor_IdAndAppointmentDateAndStatusInOrderByStartTimeAsc(
+                        eq(doctorId), eq(date), anyList()))
+                .thenReturn(List.of(bookedAppointment));
+
+        List<AvailableTimeSlotResponse> result =
+                availabilityService.getAvailableSlots(doctorId, date);
+
+        assertEquals(3, result.size());
+
+        assertEquals(LocalTime.of(9, 0), result.get(0).getStartTime());
+        assertEquals(LocalTime.of(10, 0), result.get(1).getStartTime());
+        assertEquals(LocalTime.of(10, 30), result.get(2).getStartTime());
+    }
+
+    // 7. Incomplete slots should not be generated.
     @Test
     void getAvailableSlotsShouldNotGenerateIncompleteSlots() {
 
@@ -197,6 +244,11 @@ class PublicDoctorAvailabilityServiceTest {
                         doctorId, date))
                 .thenReturn(List.of(availability));
 
+        when(appointmentRepository
+                .findByDoctor_IdAndAppointmentDateAndStatusInOrderByStartTimeAsc(
+                        eq(doctorId), eq(date), anyList()))
+                .thenReturn(List.of());
+
         List<AvailableTimeSlotResponse> result =
                 availabilityService.getAvailableSlots(doctorId, date);
 
@@ -208,7 +260,7 @@ class PublicDoctorAvailabilityServiceTest {
         );
     }
 
-    // 7. No availability should return an empty list.
+    // 8. No availability should return an empty list.
     @Test
     void getAvailableSlotsShouldReturnEmptyListWhenNoAvailabilityExists() {
 
@@ -222,13 +274,18 @@ class PublicDoctorAvailabilityServiceTest {
                         doctorId, date))
                 .thenReturn(List.of());
 
+        when(appointmentRepository
+                .findByDoctor_IdAndAppointmentDateAndStatusInOrderByStartTimeAsc(
+                        eq(doctorId), eq(date), anyList()))
+                .thenReturn(List.of());
+
         List<AvailableTimeSlotResponse> result =
                 availabilityService.getAvailableSlots(doctorId, date);
 
         assertTrue(result.isEmpty());
     }
 
-    // 8. Null date should be rejected.
+    // 9. Null date should be rejected.
     @Test
     void getAvailableSlotsShouldRejectNullDate() {
 
@@ -243,9 +300,10 @@ class PublicDoctorAvailabilityServiceTest {
         );
 
         verifyNoInteractions(availabilityRepository);
+        verifyNoInteractions(appointmentRepository);
     }
 
-    // 9. Past date should be rejected.
+    // 10. Past date should be rejected.
     @Test
     void getAvailableSlotsShouldRejectPastDate() {
 
@@ -261,9 +319,10 @@ class PublicDoctorAvailabilityServiceTest {
         );
 
         verifyNoInteractions(availabilityRepository);
+        verifyNoInteractions(appointmentRepository);
     }
 
-    // 10. Invalid doctor should be rejected.
+    // 11. Invalid doctor should be rejected.
     @Test
     void getAvailableSlotsShouldRejectInvalidDoctor() {
 
@@ -275,9 +334,10 @@ class PublicDoctorAvailabilityServiceTest {
 
         verifyNoInteractions(doctorRepository);
         verifyNoInteractions(availabilityRepository);
+        verifyNoInteractions(appointmentRepository);
     }
 
-    // 11. Rejected doctor should not be visible.
+    // 12. Rejected doctor should not be visible.
     @Test
     void getAvailableSlotsShouldRejectRejectedDoctor() {
 
@@ -295,5 +355,6 @@ class PublicDoctorAvailabilityServiceTest {
         );
 
         verifyNoInteractions(availabilityRepository);
+        verifyNoInteractions(appointmentRepository);
     }
 }
