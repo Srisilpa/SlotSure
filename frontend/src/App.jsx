@@ -16,6 +16,7 @@ import VerifyEmail from './pages/VerifyEmail';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import MyAppointments from './pages/MyAppointments';
+import MyProfile from './pages/MyProfile';
 
 import PatientDashboard, {
   PatientDashboardHome,
@@ -145,6 +146,7 @@ function App() {
         <Route path="doctors/:id" element={<DoctorDetails />} />
         <Route path="doctors/:id/book" element={<BookAppointment />} />
 		<Route path="appointments" element={<MyAppointments />} />
+		<Route path="profile" element={<MyProfile />} />
       </Route>
 
       {/* Doctor */}
