@@ -15,6 +15,7 @@ import Register from './pages/Register';
 import VerifyEmail from './pages/VerifyEmail';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+import MyAppointments from './pages/MyAppointments';
 
 import PatientDashboard, {
   PatientDashboardHome,
@@ -143,6 +144,7 @@ function App() {
         <Route path="doctors" element={<FindDoctors />} />
         <Route path="doctors/:id" element={<DoctorDetails />} />
         <Route path="doctors/:id/book" element={<BookAppointment />} />
+		<Route path="appointments" element={<MyAppointments />} />
       </Route>
 
       {/* Doctor */}
