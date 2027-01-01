@@ -1,0 +1,306 @@
+.doctor-appointments-page {
+    width: 100%;
+    color: #17324d;
+}
+
+.appointments-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 28px;
+}
+
+.appointments-eyebrow {
+    color: #2878c7;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.appointments-header h1 {
+    margin: 8px 0;
+    font-size: 28px;
+}
+
+.appointments-header p {
+    margin: 0;
+    color: #718096;
+}
+
+.appointments-refresh,
+.clear-filters {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 17px;
+    border: 1px solid #dce5ef;
+    border-radius: 9px;
+    background: white;
+    color: #31536f;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.appointments-refresh:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.appointments-filters {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 18px;
+    padding: 20px;
+    margin-bottom: 24px;
+    background: white;
+    border: 1px solid #e5edf5;
+    border-radius: 12px;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 190px;
+}
+
+.filter-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #52677c;
+}
+
+.filter-group select,
+.filter-group input {
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid #dce5ef;
+    border-radius: 8px;
+    background: #fff;
+    color: #17324d;
+    outline: none;
+}
+
+.filter-group select:focus,
+.filter-group input:focus {
+    border-color: #3989d5;
+}
+
+.clear-filters {
+    height: 42px;
+}
+
+.appointments-error {
+    padding: 13px 16px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    background: #fff0f0;
+    color: #bd3535;
+    font-size: 14px;
+}
+
+.appointments-message,
+.appointments-empty {
+    padding: 55px 20px;
+    text-align: center;
+    color: #718096;
+    background: white;
+    border: 1px solid #e5edf5;
+    border-radius: 12px;
+}
+
+.appointments-empty svg {
+    color: #8caac6;
+}
+
+.appointments-empty h3 {
+    margin: 15px 0 7px;
+    color: #29445f;
+}
+
+.appointments-empty p {
+    margin: 0;
+    font-size: 14px;
+}
+
+.doctor-appointment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.doctor-appointment-card {
+    padding: 22px;
+    background: white;
+    border: 1px solid #e5edf5;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(35, 70, 105, 0.04);
+}
+
+.appointment-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 15px;
+    padding-bottom: 17px;
+    border-bottom: 1px solid #edf1f6;
+}
+
+.appointment-id {
+    color: #8494a7;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.appointment-card-header h3 {
+    margin: 6px 0 0;
+    font-size: 19px;
+}
+
+.appointment-status {
+    padding: 6px 11px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.appointment-status.booked {
+    background: #fff4dc;
+    color: #a76a0b;
+}
+
+.appointment-status.accepted {
+    background: #e5f2ff;
+    color: #2467a8;
+}
+
+.appointment-status.rejected {
+    background: #ffebeb;
+    color: #c13c3c;
+}
+
+.appointment-status.completed {
+    background: #e3f7ed;
+    color: #238454;
+}
+
+.appointment-status.cancelled {
+    background: #edf0f4;
+    color: #64748b;
+}
+
+.patient-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    padding: 17px 0;
+}
+
+.patient-details span,
+.appointment-info span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #65788c;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.patient-details svg,
+.appointment-info svg {
+    flex-shrink: 0;
+    color: #3985c9;
+}
+
+.appointment-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px 28px;
+    padding: 15px;
+    background: #f6f9fc;
+    border-radius: 9px;
+}
+
+.appointment-info strong {
+    margin-left: auto;
+    color: #1d6cb2;
+    font-size: 17px;
+}
+
+.appointment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.appointment-actions button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 17px;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.appointment-actions button:hover {
+    opacity: 0.85;
+}
+
+.accept-appointment {
+    background: #238653;
+}
+
+.reject-appointment {
+    background: #d64b4b;
+}
+
+.complete-appointment {
+    background: #2878c7;
+}
+
+@media (max-width: 650px) {
+    .appointments-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .appointments-filters {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .filter-group {
+        width: 100%;
+    }
+
+    .clear-filters {
+        width: 100%;
+    }
+
+    .doctor-appointment-card {
+        padding: 16px;
+    }
+
+    .patient-details {
+        flex-direction: column;
+    }
+
+    .appointment-info {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .appointment-info strong {
+        margin-left: 0;
+    }
+}

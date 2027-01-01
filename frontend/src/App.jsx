@@ -17,6 +17,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import MyAppointments from './pages/MyAppointments';
 import MyProfile from './pages/MyProfile';
+import DoctorProfile from './pages/DoctorProfile';
 
 import PatientDashboard, {
   PatientDashboardHome,
@@ -26,8 +27,10 @@ import FindDoctors from './pages/FindDoctors';
 import DoctorDetails from './pages/DoctorDetails';
 import BookAppointment from './pages/BookAppointment';
 
-import DoctorDashboard from './pages/DoctorDashboard';
-import ManageAvailability from './pages/ManageAvailability';
+import DoctorDashboard, {
+    DoctorDashboardHome,
+} from './pages/DoctorDashboard';import ManageAvailability from './pages/ManageAvailability';
+import DoctorAppointments from './pages/DoctorAppointments';
 
 function Home() {
   return (
@@ -150,8 +153,13 @@ function App() {
       </Route>
 
       {/* Doctor */}
-      <Route path="/doctor" element={<DoctorDashboard />} />
-      <Route path="/doctor/availability" element={<ManageAvailability />} />
+	  {/* Doctor Dashboard Layout */}
+	  <Route path="/doctor" element={<DoctorDashboard />}>
+	      <Route index element={<DoctorDashboardHome />} />
+	      <Route path="availability" element={<ManageAvailability />} />
+	      <Route path="appointments" element={<DoctorAppointments />} />
+		  <Route path="profile" element={<DoctorProfile />} />
+	  </Route>
     </Routes>
   );
 }
