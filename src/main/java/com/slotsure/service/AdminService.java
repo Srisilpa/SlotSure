@@ -11,6 +11,7 @@ import com.slotsure.repository.DoctorRepository;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Handles admin operations for reviewing, approving, and rejecting doctor applications.
@@ -34,7 +35,31 @@ public class AdminService {
                 .map(this::toApplicationResponse)
                 .toList();
     }
+    /**
+     * Returns all doctor applications regardless of their status.
+     */
+    @Transactional(readOnly = true)
+    public List<DoctorApplicationResponse> getAllDoctors() {
+        return doctorRepository.findAllWithUser()
+                .stream()
+                .map(this::toApplicationResponse)
+                .toList();
+    }
+    /**
+     * Searches all doctors by name, email, or specialization.
+     */
+    @Transactional(readOnly = true)
+    public List<DoctorApplicationResponse> searchDoctors(String search) {
 
+        if (!StringUtils.hasText(search)) {
+            return getAllDoctors();
+        }
+
+        return doctorRepository.searchDoctors(search.trim())
+                .stream()
+                .map(this::toApplicationResponse)
+                .toList();
+    }
     /**
      * Returns detailed application information for a single doctor.
      */

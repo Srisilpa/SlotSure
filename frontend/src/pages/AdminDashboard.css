@@ -1,0 +1,381 @@
+.admin-layout {
+    display: flex;
+    min-height: 100vh;
+    background: #f5f8fa;
+}
+
+/* Sidebar */
+
+.admin-sidebar {
+    width: 260px;
+    min-width: 260px;
+    background: #123b43;
+    color: white;
+    padding: 28px 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: white;
+    text-decoration: none;
+    font-size: 25px;
+    font-weight: 700;
+    margin-bottom: 42px;
+}
+
+.admin-logo svg {
+    color: #5eead4;
+}
+
+.admin-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 10px;
+    margin-bottom: 30px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.admin-avatar {
+    width: 43px;
+    height: 43px;
+    border-radius: 50%;
+    background: #245760;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #5eead4;
+}
+
+.admin-user h3 {
+    font-size: 14px;
+    margin: 0 0 5px;
+}
+
+.admin-user p {
+    font-size: 12px;
+    color: #b5d0d2;
+    margin: 0;
+}
+
+.admin-navigation {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.admin-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 13px 14px;
+    color: #d1e3e4;
+    text-decoration: none;
+    border-radius: 9px;
+    font-size: 14px;
+    transition: 0.2s;
+}
+
+.admin-nav-link:hover,
+.admin-nav-link.active {
+    background: #245760;
+    color: white;
+}
+
+.admin-nav-link.active {
+    border-left: 3px solid #5eead4;
+}
+
+.admin-logout {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+    padding: 13px 14px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #ffd0d0;
+    font-size: 14px;
+    cursor: pointer;
+    text-align: left;
+}
+
+.admin-logout:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Main content */
+
+.admin-main {
+    flex: 1;
+    min-width: 0;
+    padding: 38px;
+}
+
+.admin-page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 32px;
+}
+
+.admin-eyebrow {
+    color: #159b8c;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.admin-page-header h1 {
+    color: #173b43;
+    font-size: 29px;
+    margin: 9px 0;
+}
+
+.admin-page-header p {
+    color: #71838a;
+    font-size: 14px;
+    margin: 0;
+}
+
+.admin-refresh-button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 17px;
+    border: 1px solid #dce6e8;
+    border-radius: 8px;
+    background: white;
+    color: #245760;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.admin-refresh-button:hover {
+    background: #eef8f7;
+}
+
+.admin-refresh-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Statistics cards */
+
+.admin-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 35px;
+}
+
+.admin-stat-card {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    background: white;
+    border: 1px solid #e8eef0;
+    border-radius: 13px;
+    padding: 23px;
+    box-shadow: 0 3px 12px rgba(20, 60, 70, 0.04);
+}
+
+.admin-stat-icon {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.admin-stat-icon.blue {
+    color: #2875ce;
+    background: #eaf3ff;
+}
+
+.admin-stat-icon.purple {
+    color: #8154c7;
+    background: #f2ebff;
+}
+
+.admin-stat-icon.orange {
+    color: #d98b27;
+    background: #fff4df;
+}
+
+.admin-stat-icon.green {
+    color: #24956b;
+    background: #e5f7ef;
+}
+
+.admin-stat-icon.red {
+    color: #d65353;
+    background: #ffeded;
+}
+
+.admin-stat-icon.teal {
+    color: #159b8c;
+    background: #e4f7f4;
+}
+
+.admin-stat-card p {
+    color: #71838a;
+    font-size: 13px;
+    margin: 0 0 8px;
+}
+
+.admin-stat-card h2 {
+    color: #173b43;
+    font-size: 26px;
+    margin: 0;
+}
+
+/* Appointment overview */
+
+.admin-appointments-section {
+    background: white;
+    border: 1px solid #e8eef0;
+    border-radius: 13px;
+    padding: 25px;
+}
+
+.admin-section-heading h2 {
+    color: #173b43;
+    font-size: 19px;
+    margin: 0 0 7px;
+}
+
+.admin-section-heading p {
+    color: #71838a;
+    font-size: 13px;
+    margin: 0;
+}
+
+.admin-appointment-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 25px;
+}
+
+.admin-appointment-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 17px;
+    background: #f5f9fa;
+    border-radius: 10px;
+}
+
+.admin-appointment-card span {
+    color: #71838a;
+    font-size: 13px;
+}
+
+.admin-appointment-card strong {
+    color: #173b43;
+    font-size: 24px;
+}
+
+/* Messages */
+
+.admin-message,
+.admin-error {
+    background: white;
+    border-radius: 10px;
+    padding: 22px;
+    color: #526a70;
+    margin-top: 20px;
+}
+
+.admin-error {
+    color: #b42318;
+    border: 1px solid #f2c6c2;
+}
+
+.admin-error button {
+    display: block;
+    margin-top: 12px;
+    border: none;
+    background: #245760;
+    color: white;
+    padding: 9px 15px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+/* Responsive */
+
+@media (max-width: 1100px) {
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-appointment-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 750px) {
+    .admin-layout {
+        flex-direction: column;
+    }
+
+    .admin-sidebar {
+        width: 100%;
+        min-width: 0;
+        padding: 18px;
+    }
+
+    .admin-logo {
+        margin-bottom: 20px;
+    }
+
+    .admin-user {
+        margin-bottom: 15px;
+    }
+
+    .admin-navigation {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-logout {
+        margin-top: 15px;
+    }
+
+    .admin-main {
+        padding: 22px 16px;
+    }
+
+    .admin-page-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .admin-stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-appointment-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 400px) {
+    .admin-navigation {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-appointment-grid {
+        grid-template-columns: 1fr;
+    }
+}

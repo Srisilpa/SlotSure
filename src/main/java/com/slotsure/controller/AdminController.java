@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Admin-only endpoints for reviewing and approving/rejecting doctor applications.
@@ -32,15 +33,18 @@ public class AdminController {
         this.adminService = adminService;
         this.adminDashboardService = adminDashboardService;
     }
+    
+    @GetMapping("/doctors/{doctorId}")
+    public ResponseEntity<DoctorApplicationResponse> getDoctorApplication(
+            @PathVariable Long doctorId) {
+
+        return ResponseEntity.ok(
+                adminService.getDoctorApplication(doctorId));
+    }
 
     @GetMapping("/doctors/pending")
     public ResponseEntity<List<DoctorApplicationResponse>> getPendingDoctors() {
         return ResponseEntity.ok(adminService.getPendingDoctors());
-    }
-
-    @GetMapping("/doctors/{doctorId}")
-    public ResponseEntity<DoctorApplicationResponse> getDoctorApplication(@PathVariable Long doctorId) {
-        return ResponseEntity.ok(adminService.getDoctorApplication(doctorId));
     }
 
     @PatchMapping("/doctors/{doctorId}/approve")

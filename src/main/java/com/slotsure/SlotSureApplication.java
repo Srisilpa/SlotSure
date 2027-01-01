@@ -9,5 +9,4 @@ public class SlotSureApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(SlotSureApplication.class, args);
 	}
-
 }
