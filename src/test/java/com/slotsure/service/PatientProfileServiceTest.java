@@ -17,14 +17,15 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.slotsure.dto.PatientProfileResponse;
-import com.slotsure.dto.PatientProfileUpdateRequest;
 import com.slotsure.entity.Patient;
 import com.slotsure.entity.Role;
 import com.slotsure.entity.User;
+import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.ResourceNotFoundException;
 import com.slotsure.repository.PatientRepository;
+import com.slotsure.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PatientProfileServiceTest {
@@ -34,18 +35,29 @@ class PatientProfileServiceTest {
     @Mock
     private PatientRepository patientRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private PatientProfileService patientProfileService;
     private Patient patient;
 
     @BeforeEach
     void setUp() {
 
-        patientProfileService = new PatientProfileService(patientRepository);
+        patientProfileService = new PatientProfileService(
+                patientRepository,
+                userRepository,
+                passwordEncoder
+        );
 
         User user = new User();
         user.setId(101L);
         user.setFullName("Test Patient");
         user.setEmail(PATIENT_EMAIL);
+        user.setPassword("encoded-password");
         user.setRole(Role.PATIENT);
         user.setEnabled(true);
 
@@ -74,8 +86,7 @@ class PatientProfileServiceTest {
         when(patientRepository.findByUserEmail(PATIENT_EMAIL))
                 .thenReturn(Optional.of(patient));
 
-        PatientProfileResponse response =
-                patientProfileService.getMyProfile();
+        var response = patientProfileService.getMyProfile();
 
         assertThat(response.getId()).isEqualTo(10L);
         assertThat(response.getFullName()).isEqualTo("Test Patient");
@@ -86,8 +97,8 @@ class PatientProfileServiceTest {
     @Test
     void updateMyProfile_updatesNameAndPhoneNumber() {
 
-        PatientProfileUpdateRequest request =
-                new PatientProfileUpdateRequest();
+        com.slotsure.dto.PatientProfileUpdateRequest request =
+                new com.slotsure.dto.PatientProfileUpdateRequest();
 
         request.setFullName("Updated Patient");
         request.setPhoneNumber("9123456789");
@@ -95,25 +106,69 @@ class PatientProfileServiceTest {
         when(patientRepository.findByUserEmail(PATIENT_EMAIL))
                 .thenReturn(Optional.of(patient));
 
-        when(patientRepository.save(patient))
-                .thenReturn(patient);
+        when(patientRepository.save(patient)).thenReturn(patient);
 
-        PatientProfileResponse response =
-                patientProfileService.updateMyProfile(request);
+        var response = patientProfileService.updateMyProfile(request);
 
         assertThat(patient.getUser().getFullName())
                 .isEqualTo("Updated Patient");
-
-        assertThat(patient.getPhoneNumber())
-                .isEqualTo("9123456789");
-
-        assertThat(response.getFullName())
-                .isEqualTo("Updated Patient");
-
-        assertThat(response.getPhoneNumber())
-                .isEqualTo("9123456789");
+        assertThat(patient.getPhoneNumber()).isEqualTo("9123456789");
+        assertThat(response.getFullName()).isEqualTo("Updated Patient");
+        assertThat(response.getPhoneNumber()).isEqualTo("9123456789");
 
         verify(patientRepository).save(patient);
+    }
+
+    @Test
+    void deleteMyAccount_softDeletesPatientAndPreservesProfile() {
+
+        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
+                .thenReturn(Optional.of(patient));
+        when(passwordEncoder.matches("correct-password", "encoded-password"))
+                .thenReturn(true);
+        when(userRepository.existsByEmail(anyString()))
+                .thenReturn(false);
+        when(passwordEncoder.encode(anyString()))
+                .thenReturn("new-encoded-password");
+
+        patientProfileService.deleteMyAccount("correct-password");
+
+        assertThat(patient.getUser().getEmail())
+                .endsWith("@slotsure.invalid");
+        assertThat(patient.getUser().getEmail())
+                .isNotEqualTo(PATIENT_EMAIL);
+        assertThat(patient.getUser().getPassword())
+                .isEqualTo("new-encoded-password");
+        assertThat(patient.getUser().isEnabled()).isFalse();
+        assertThat(patient.getUser().isEmailVerified()).isFalse();
+        assertThat(patient.getUser().isPhoneVerified()).isFalse();
+        assertThat(patient.getUser().getDeletedAt()).isNotNull();
+
+        assertThat(patient.getPhoneNumber()).isNull();
+        assertThat(patient.getId()).isEqualTo(10L);
+        assertThat(patient.getUser().getFullName()).isEqualTo("Test Patient");
+
+        verify(userRepository).save(patient.getUser());
+        verify(patientRepository).save(patient);
+    }
+
+    @Test
+    void deleteMyAccount_throwsBadRequest_whenPasswordIsIncorrect() {
+
+        when(patientRepository.findByUserEmail(PATIENT_EMAIL))
+                .thenReturn(Optional.of(patient));
+        when(passwordEncoder.matches("wrong-password", "encoded-password"))
+                .thenReturn(false);
+
+        assertThatThrownBy(() ->
+                patientProfileService.deleteMyAccount("wrong-password"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Incorrect password");
+
+        assertThat(patient.getUser().getEmail()).isEqualTo(PATIENT_EMAIL);
+
+        verify(userRepository, never()).save(any());
+        verify(patientRepository, never()).save(any());
     }
 
     @Test

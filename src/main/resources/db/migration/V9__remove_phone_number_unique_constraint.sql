@@ -1,0 +1,1 @@
+DROP INDEX uk_users_phone_number ON users;

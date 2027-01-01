@@ -1,4 +1,3 @@
-
 package com.slotsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +26,7 @@ import com.slotsure.repository.UserRepository;
 import com.slotsure.security.JwtService;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +60,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
+
         jwtService = new JwtService(
                 "test-secret-key-for-slotsure-unit-tests-256-bits",
                 3600000L
@@ -77,6 +78,7 @@ class AuthServiceTest {
 
     @Test
     void registerPatient_savesUserWithEncodedPasswordAndPatientProfile() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Anita Sharma");
         request.setEmail("Anita@Example.com");
@@ -84,7 +86,8 @@ class AuthServiceTest {
         request.setRole(Role.PATIENT);
         request.setPhoneNumber("9876543210");
 
-        when(userRepository.existsByEmail("anita@example.com")).thenReturn(false);
+        when(userRepository.existsByEmail("anita@example.com"))
+                .thenReturn(false);
 
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
@@ -113,7 +116,6 @@ class AuthServiceTest {
 
         verify(patientRepository).save(any(Patient.class));
         verify(doctorRepository, never()).save(any(Doctor.class));
-
         verify(emailVerificationService).sendVerificationOtp(savedUser);
 
         assertThat(response.getUserId()).isEqualTo(1L);
@@ -124,6 +126,7 @@ class AuthServiceTest {
 
     @Test
     void registerDoctor_savesUserWithEncodedPasswordAndDoctorProfile() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Dr. Vikram Rao");
         request.setEmail("vikram@example.com");
@@ -134,7 +137,8 @@ class AuthServiceTest {
         request.setExperience(8);
         request.setConsultationFee(new BigDecimal("750.00"));
 
-        when(userRepository.existsByEmail("vikram@example.com")).thenReturn(false);
+        when(userRepository.existsByEmail("vikram@example.com"))
+                .thenReturn(false);
 
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
@@ -175,6 +179,7 @@ class AuthServiceTest {
 
     @Test
     void register_throwsDuplicateEmailException_whenEmailAlreadyExists() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Existing User");
         request.setEmail("taken@example.com");
@@ -194,6 +199,7 @@ class AuthServiceTest {
 
     @Test
     void register_throwsBadRequestException_whenRoleIsAdmin() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Admin Attempt");
         request.setEmail("admin@example.com");
@@ -210,6 +216,7 @@ class AuthServiceTest {
 
     @Test
     void register_throwsBadRequestException_whenPatientPhoneMissing() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Anita Sharma");
         request.setEmail("anita@example.com");
@@ -230,6 +237,7 @@ class AuthServiceTest {
 
     @Test
     void register_throwsBadRequestException_whenDoctorFieldsMissing() {
+
         RegisterRequest request = new RegisterRequest();
         request.setFullName("Dr. Vikram Rao");
         request.setEmail("vikram@example.com");
@@ -254,10 +262,140 @@ class AuthServiceTest {
     }
 
     @Test
+    void registerDeletedPatient_restoresExistingAccountAndProfile() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFullName("Anita Sharma");
+        request.setEmail("anita@example.com");
+        request.setPassword("newPassword123");
+        request.setRole(Role.PATIENT);
+        request.setPhoneNumber("9876543210");
+
+        User deletedUser = createUser(
+                1L,
+                "Anita Sharma",
+                "deleted-test@slotsure.invalid",
+                "oldPassword",
+                Role.PATIENT,
+                false
+        );
+
+        deletedUser.setDeletedEmail("anita@example.com");
+        deletedUser.setDeletedAt(LocalDateTime.now());
+        deletedUser.setEmailVerified(false);
+
+        Patient existingPatient = new Patient();
+        existingPatient.setId(10L);
+        existingPatient.setUser(deletedUser);
+
+        when(userRepository.existsByEmail("anita@example.com"))
+                .thenReturn(false);
+
+        when(userRepository.findByDeletedEmail("anita@example.com"))
+                .thenReturn(Optional.of(deletedUser));
+
+        when(patientRepository.findByUserId(1L))
+                .thenReturn(Optional.of(existingPatient));
+
+        RegisterResponse response = authService.register(request);
+
+        assertThat(response.getUserId()).isEqualTo(1L);
+        assertThat(response.getProfileId()).isEqualTo(10L);
+
+        assertThat(deletedUser.getEmail()).isEqualTo("anita@example.com");
+        assertThat(deletedUser.getDeletedEmail()).isNull();
+        assertThat(deletedUser.getDeletedAt()).isNull();
+        assertThat(deletedUser.isEnabled()).isTrue();
+        assertThat(deletedUser.isEmailVerified()).isFalse();
+        assertThat(deletedUser.isPhoneVerified()).isFalse();
+
+        assertThat(passwordEncoder.matches(
+                "newPassword123",
+                deletedUser.getPassword()
+        )).isTrue();
+
+        assertThat(existingPatient.getPhoneNumber())
+                .isEqualTo("+919876543210");
+
+        verify(userRepository).save(deletedUser);
+        verify(patientRepository).save(existingPatient);
+        verify(emailVerificationService).sendVerificationOtp(deletedUser);
+    }
+
+    @Test
+    void registerDeletedDoctor_restoresExistingAccountAndRequiresApproval() {
+
+        RegisterRequest request = new RegisterRequest();
+        request.setFullName("Dr. Vikram Rao");
+        request.setEmail("vikram@example.com");
+        request.setPassword("newDoctorPass123");
+        request.setRole(Role.DOCTOR);
+        request.setSpecialization("Neurology");
+        request.setQualification("MBBS, MD");
+        request.setExperience(10);
+        request.setConsultationFee(new BigDecimal("900.00"));
+
+        User deletedUser = createUser(
+                2L,
+                "Dr. Vikram Rao",
+                "deleted-doctor@slotsure.invalid",
+                "oldPassword",
+                Role.DOCTOR,
+                false
+        );
+
+        deletedUser.setDeletedEmail("vikram@example.com");
+        deletedUser.setDeletedAt(LocalDateTime.now());
+
+        Doctor existingDoctor = new Doctor();
+        existingDoctor.setId(20L);
+        existingDoctor.setUser(deletedUser);
+        existingDoctor.setStatus(DoctorStatus.APPROVED);
+        existingDoctor.setActive(true);
+
+        when(userRepository.existsByEmail("vikram@example.com"))
+                .thenReturn(false);
+
+        when(userRepository.findByDeletedEmail("vikram@example.com"))
+                .thenReturn(Optional.of(deletedUser));
+
+        when(doctorRepository.findByUserId(2L))
+                .thenReturn(Optional.of(existingDoctor));
+
+        RegisterResponse response = authService.register(request);
+
+        assertThat(response.getUserId()).isEqualTo(2L);
+        assertThat(response.getProfileId()).isEqualTo(20L);
+
+        assertThat(deletedUser.getEmail()).isEqualTo("vikram@example.com");
+        assertThat(deletedUser.getDeletedEmail()).isNull();
+        assertThat(deletedUser.getDeletedAt()).isNull();
+        assertThat(deletedUser.isEnabled()).isTrue();
+        assertThat(deletedUser.isEmailVerified()).isFalse();
+
+        assertThat(existingDoctor.getSpecialization()).isEqualTo("Neurology");
+        assertThat(existingDoctor.getQualification()).isEqualTo("MBBS, MD");
+        assertThat(existingDoctor.getExperience()).isEqualTo(10);
+        assertThat(existingDoctor.getConsultationFee())
+                .isEqualByComparingTo("900.00");
+        assertThat(existingDoctor.getStatus()).isEqualTo(DoctorStatus.PENDING);
+        assertThat(existingDoctor.isActive()).isFalse();
+
+        verify(userRepository).save(deletedUser);
+        verify(doctorRepository).save(existingDoctor);
+        verify(emailVerificationService).sendVerificationOtp(deletedUser);
+    }
+
+    @Test
     void loginPatient_returnsJwtTokenAndUserDetails() {
+
         User user = createUser(
-                1L, "Anita Sharma", "anita@example.com",
-                "secret123", Role.PATIENT, true
+                1L,
+                "Anita Sharma",
+                "anita@example.com",
+                "secret123",
+                Role.PATIENT,
+                true
         );
 
         when(userRepository.findByEmail("anita@example.com"))
@@ -282,9 +420,14 @@ class AuthServiceTest {
 
     @Test
     void loginUnverifiedUser_throwsAccountStatusException() {
+
         User user = createUser(
-                6L, "Unverified Patient", "unverified@example.com",
-                "secret123", Role.PATIENT, true
+                6L,
+                "Unverified Patient",
+                "unverified@example.com",
+                "secret123",
+                Role.PATIENT,
+                true
         );
 
         user.setEmailVerified(false);
@@ -303,9 +446,14 @@ class AuthServiceTest {
 
     @Test
     void loginApprovedDoctor_returnsJwtToken() {
+
         User user = createUser(
-                2L, "Dr. Vikram Rao", "vikram@example.com",
-                "doctorPass1", Role.DOCTOR, true
+                2L,
+                "Dr. Vikram Rao",
+                "vikram@example.com",
+                "doctorPass1",
+                Role.DOCTOR,
+                true
         );
 
         Doctor doctor = new Doctor();
@@ -333,9 +481,14 @@ class AuthServiceTest {
 
     @Test
     void loginPendingDoctor_throwsAccountStatusException() {
+
         User user = createUser(
-                3L, "Dr. Pending", "pending@example.com",
-                "doctorPass1", Role.DOCTOR, true
+                3L,
+                "Dr. Pending",
+                "pending@example.com",
+                "doctorPass1",
+                Role.DOCTOR,
+                true
         );
 
         Doctor doctor = new Doctor();
@@ -360,9 +513,14 @@ class AuthServiceTest {
 
     @Test
     void loginRejectedDoctor_throwsAccountStatusException() {
+
         User user = createUser(
-                4L, "Dr. Rejected", "rejected@example.com",
-                "doctorPass1", Role.DOCTOR, true
+                4L,
+                "Dr. Rejected",
+                "rejected@example.com",
+                "doctorPass1",
+                Role.DOCTOR,
+                true
         );
 
         Doctor doctor = new Doctor();
@@ -387,6 +545,7 @@ class AuthServiceTest {
 
     @Test
     void login_throwsInvalidCredentialsException_whenEmailNotFoundOrPasswordMismatch() {
+
         when(userRepository.findByEmail("missing@example.com"))
                 .thenReturn(Optional.empty());
 
@@ -399,8 +558,12 @@ class AuthServiceTest {
                 .hasMessage("Invalid email or password");
 
         User user = createUser(
-                5L, "Anita Sharma", "anita@example.com",
-                "correctPass", Role.PATIENT, true
+                5L,
+                "Anita Sharma",
+                "anita@example.com",
+                "correctPass",
+                Role.PATIENT,
+                true
         );
 
         when(userRepository.findByEmail("anita@example.com"))

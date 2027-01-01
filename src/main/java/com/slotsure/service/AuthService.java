@@ -1,4 +1,3 @@
-
 package com.slotsure.service;
 
 import com.slotsure.dto.LoginRequest;
@@ -12,7 +11,6 @@ import com.slotsure.entity.Role;
 import com.slotsure.entity.User;
 import com.slotsure.exception.AccountStatusException;
 import com.slotsure.exception.BadRequestException;
-import com.slotsure.exception.ConflictException;
 import com.slotsure.exception.DuplicateEmailException;
 import com.slotsure.exception.InvalidCredentialsException;
 import com.slotsure.repository.DoctorRepository;
@@ -29,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Handles user registration for PATIENT and DOCTOR accounts.
+ * Handles user registration and authentication.
  */
 @Service
 public class AuthService {
@@ -58,7 +56,7 @@ public class AuthService {
     }
 
     /**
-     * Registers a new PATIENT or DOCTOR account.
+     * Registers a new account or restores a previously deleted account.
      */
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
@@ -81,23 +79,43 @@ public class AuthService {
 
         validateRoleSpecificFields(request);
 
-        // Normalize and validate patient phone number before saving.
         String normalizedPhone = null;
 
         if (request.getRole() == Role.PATIENT) {
-
             normalizedPhone = normalizePhoneNumber(
                     request.getPhoneNumber()
             );
-
-            if (userRepository.existsByPhoneNumber(normalizedPhone)) {
-                throw new ConflictException(
-                        "Phone number is already registered"
-                );
-            }
         }
 
+        // Check whether this email belongs to a deleted account.
+        User deletedUser = userRepository
+                .findByDeletedEmail(normalizedEmail)
+                .orElse(null);
+
+        if (deletedUser != null) {
+            if (deletedUser.getDeletedAt() == null) {
+                throw new BadRequestException(
+                        "This email cannot be used for registration."
+                );
+            }
+
+            if (deletedUser.getRole() != request.getRole()) {
+                throw new BadRequestException(
+                        "Please register using your original account type."
+                );
+            }
+
+            return restoreDeletedAccount(
+                    deletedUser,
+                    request,
+                    normalizedEmail,
+                    normalizedPhone
+            );
+        }
+
+        // Normal registration for a new user.
         User user = new User();
+
         user.setFullName(request.getFullName().trim());
         user.setEmail(normalizedEmail);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
@@ -112,7 +130,6 @@ public class AuthService {
 
         User savedUser = userRepository.save(user);
 
-        // Patient registration
         if (request.getRole() == Role.PATIENT) {
 
             Patient patient = new Patient();
@@ -133,8 +150,8 @@ public class AuthService {
             );
         }
 
-        // Doctor registration
         Doctor doctor = new Doctor();
+
         doctor.setUser(savedUser);
         doctor.setSpecialization(request.getSpecialization().trim());
         doctor.setQualification(request.getQualification().trim());
@@ -154,6 +171,83 @@ public class AuthService {
                 savedUser.getEmail(),
                 savedUser.getRole(),
                 "Doctor registered successfully. Please verify your email. Your account is also pending admin approval."
+        );
+    }
+
+    /**
+     * Restores an existing deleted patient or doctor account.
+     */
+    private RegisterResponse restoreDeletedAccount(
+            User user,
+            RegisterRequest request,
+            String normalizedEmail,
+            String normalizedPhone) {
+
+        // Restore the existing User record.
+        // Preserve the original full name and user ID.
+        user.setEmail(normalizedEmail);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setEnabled(true);
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
+        user.setDeletedAt(null);
+        user.setDeletedEmail(null);
+
+        if (request.getRole() == Role.PATIENT) {
+
+            user.setPhoneNumber(normalizedPhone);
+
+            Patient patient = patientRepository.findByUserId(user.getId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "Patient profile not found for deleted account"
+                    ));
+
+            patient.setPhoneNumber(normalizedPhone);
+
+            userRepository.save(user);
+            patientRepository.save(patient);
+
+            emailVerificationService.sendVerificationOtp(user);
+
+            return new RegisterResponse(
+                    user.getId(),
+                    patient.getId(),
+                    user.getFullName(),
+                    user.getEmail(),
+                    user.getRole(),
+                    "Your previous patient account has been restored. Please check your email for the verification OTP and verify your mobile number."
+            );
+        }
+
+        // Restore the existing Doctor record.
+        user.setPhoneNumber(null);
+
+        Doctor doctor = doctorRepository.findByUserId(user.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Doctor profile not found for deleted account"
+                ));
+
+        doctor.setSpecialization(request.getSpecialization().trim());
+        doctor.setQualification(request.getQualification().trim());
+        doctor.setExperience(request.getExperience());
+        doctor.setConsultationFee(request.getConsultationFee());
+
+        // Require fresh admin approval.
+        doctor.setStatus(DoctorStatus.PENDING);
+        doctor.setActive(false);
+
+        userRepository.save(user);
+        doctorRepository.save(doctor);
+
+        emailVerificationService.sendVerificationOtp(user);
+
+        return new RegisterResponse(
+                user.getId(),
+                doctor.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole(),
+                "Your previous doctor account has been restored. Please verify your email. Your account is pending fresh admin approval."
         );
     }
 
@@ -181,8 +275,10 @@ public class AuthService {
             );
         }
 
-        if (!user.isEnabled()) {
-            throw new AccountStatusException("Account is disabled");
+        if (!user.isEnabled() || user.getDeletedAt() != null) {
+            throw new AccountStatusException(
+                    "This account is disabled or has been deleted"
+            );
         }
 
         if (!user.isEmailVerified()) {
@@ -294,12 +390,10 @@ public class AuthService {
 
         String phone = phoneNumber.trim();
 
-        // Indian 10-digit number
         if (phone.matches("^[6-9][0-9]{9}$")) {
             return "+91" + phone;
         }
 
-        // International E.164 number
         if (phone.matches("^\\+[1-9][0-9]{7,14}$")) {
             return phone;
         }

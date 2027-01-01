@@ -22,7 +22,7 @@ public interface PatientRepository extends JpaRepository<Patient, Long> {
         WHERE p.user.email = :email
         """)
     Optional<Patient> findByUserEmail(@Param("email") String email);
-
+    Optional<Patient> findByUserId(Long userId);
     /**
      * Retrieves all patients with their linked user details.
      */

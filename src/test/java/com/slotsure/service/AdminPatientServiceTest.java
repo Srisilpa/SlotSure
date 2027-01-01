@@ -1,4 +1,3 @@
-
 package com.slotsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.slotsure.dto.AdminPatientResponse;
 import com.slotsure.entity.Patient;
@@ -21,6 +21,7 @@ import com.slotsure.entity.User;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.ResourceNotFoundException;
 import com.slotsure.repository.PatientRepository;
+import com.slotsure.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class AdminPatientServiceTest {
@@ -28,18 +29,29 @@ class AdminPatientServiceTest {
     @Mock
     private PatientRepository patientRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private AdminPatientService adminPatientService;
     private Patient patient;
 
     @BeforeEach
     void setUp() {
 
-        adminPatientService = new AdminPatientService(patientRepository);
+        adminPatientService = new AdminPatientService(
+                patientRepository,
+                userRepository,
+                passwordEncoder
+        );
 
         User user = new User();
         user.setId(101L);
         user.setFullName("Test Patient");
         user.setEmail("patient@test.com");
+        user.setPassword("old-password");
         user.setEnabled(true);
         user.setEmailVerified(true);
         user.setCreatedAt(LocalDateTime.of(2026, 12, 1, 10, 0));
@@ -103,7 +115,7 @@ class AdminPatientServiceTest {
     @Test
     void getPatientById_returnsPatientDetails() {
 
-        when(patientRepository.findById(10L))
+        when(patientRepository.findByIdWithUser(10L))
                 .thenReturn(Optional.of(patient));
 
         AdminPatientResponse response =
@@ -117,7 +129,7 @@ class AdminPatientServiceTest {
     @Test
     void getPatientById_throwsNotFound_whenPatientDoesNotExist() {
 
-        when(patientRepository.findById(999L))
+        when(patientRepository.findByIdWithUser(999L))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> adminPatientService.getPatientById(999L))
@@ -132,7 +144,7 @@ class AdminPatientServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Valid patient ID is required");
 
-        verify(patientRepository, never()).findById(anyLong());
+        verify(patientRepository, never()).findByIdWithUser(anyLong());
     }
 
     @Test
@@ -142,8 +154,27 @@ class AdminPatientServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Valid patient ID is required");
 
-        verify(patientRepository, never()).findById(anyLong());
+        verify(patientRepository, never()).findByIdWithUser(anyLong());
     }
+
+    @Test
+    void enablePatient_throwsBadRequest_whenPatientIsDeleted() {
+
+        patient.getUser().setEnabled(false);
+        patient.getUser().setDeletedAt(
+                LocalDateTime.of(2026, 12, 31, 10, 0));
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        assertThatThrownBy(() -> adminPatientService.enablePatient(10L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining(
+                        "Deleted patient accounts cannot be re-enabled");
+
+        assertThat(patient.getUser().isEnabled()).isFalse();
+    }
+
     @Test
     void disablePatient_disablesEnabledPatient() {
 
@@ -194,6 +225,7 @@ class AdminPatientServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Patient not found");
     }
+
     @Test
     void enablePatient_enablesDisabledPatient() {
 
@@ -243,5 +275,77 @@ class AdminPatientServiceTest {
         assertThatThrownBy(() -> adminPatientService.enablePatient(999L))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Patient not found");
+    }
+
+    @Test
+    void deletePatient_softDeletesPatientAndPreservesProfile() {
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        when(userRepository.existsByEmail(anyString()))
+                .thenReturn(false);
+
+        when(passwordEncoder.encode(anyString()))
+                .thenReturn("new-encoded-password");
+
+        adminPatientService.deletePatient(10L);
+
+        User user = patient.getUser();
+
+        assertThat(user.getDeletedEmail()).isEqualTo("patient@test.com");
+        assertThat(user.getEmail()).startsWith("deleted-");
+        assertThat(user.getEmail()).endsWith("@slotsure.invalid");
+        assertThat(user.getPassword()).isEqualTo("new-encoded-password");
+        assertThat(user.isEnabled()).isFalse();
+        assertThat(user.isEmailVerified()).isFalse();
+        assertThat(user.isPhoneVerified()).isFalse();
+        assertThat(user.getPhoneNumber()).isNull();
+        assertThat(user.getDeletedAt()).isNotNull();
+
+        assertThat(patient.getId()).isEqualTo(10L);
+        assertThat(patient.getPhoneNumber()).isNull();
+
+        verify(userRepository).save(user);
+        verify(patientRepository).save(patient);
+    }
+
+    @Test
+    void deletePatient_throwsBadRequest_whenAlreadyDeleted() {
+
+        patient.getUser().setDeletedAt(
+                LocalDateTime.of(2026, 12, 31, 10, 0));
+
+        when(patientRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(patient));
+
+        assertThatThrownBy(() -> adminPatientService.deletePatient(10L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("already been deleted");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void deletePatient_throwsBadRequest_whenIdIsZero() {
+
+        assertThatThrownBy(() -> adminPatientService.deletePatient(0L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Valid patient ID is required");
+
+        verify(patientRepository, never()).findByIdWithUser(anyLong());
+    }
+
+    @Test
+    void deletePatient_throwsNotFound_whenPatientDoesNotExist() {
+
+        when(patientRepository.findByIdWithUser(999L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminPatientService.deletePatient(999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Patient not found");
+
+        verify(userRepository, never()).save(any(User.class));
     }
 }

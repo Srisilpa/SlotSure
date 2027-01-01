@@ -99,9 +99,15 @@ public class AdminService {
                                                              DoctorStatus targetStatus,
                                                              boolean active,
                                                              String message) {
-        Doctor doctor = findDoctorWithUserOrThrow(doctorId);
+    	Doctor doctor = findDoctorWithUserOrThrow(doctorId);
 
-        if (doctor.getStatus() != DoctorStatus.PENDING) {
+    	if (doctor.getUser().getDeletedAt() != null) {
+    	    throw new BadRequestException(
+    	            "Deleted doctor accounts cannot be approved or rejected"
+    	    );
+    	}
+
+    	if (doctor.getStatus() != DoctorStatus.PENDING) {
             throw new BadRequestException(
                     "Only PENDING doctor applications can be updated. Current status: " + doctor.getStatus()
             );

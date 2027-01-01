@@ -1,10 +1,10 @@
-
 package com.slotsure.controller;
 
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,9 +29,6 @@ public class AdminPatientController {
         this.adminPatientService = adminPatientService;
     }
 
-    /**
-     * Retrieves all patients or searches by name/email.
-     */
     @GetMapping
     public ResponseEntity<List<AdminPatientResponse>> getAllPatients(
             @RequestParam(required = false) String search) {
@@ -40,9 +37,6 @@ public class AdminPatientController {
                 adminPatientService.getAllPatients(search));
     }
 
-    /**
-     * Retrieves an individual patient by ID.
-     */
     @GetMapping("/{patientId}")
     public ResponseEntity<AdminPatientResponse> getPatientById(
             @PathVariable Long patientId) {
@@ -50,9 +44,7 @@ public class AdminPatientController {
         return ResponseEntity.ok(
                 adminPatientService.getPatientById(patientId));
     }
-    /**
-     * Disables a patient account.
-     */
+
     @PatchMapping("/{patientId}/disable")
     public ResponseEntity<AdminPatientResponse> disablePatient(
             @PathVariable Long patientId) {
@@ -60,14 +52,24 @@ public class AdminPatientController {
         return ResponseEntity.ok(
                 adminPatientService.disablePatient(patientId));
     }
-    /**
-     * Enables a patient account.
-     */
+
     @PatchMapping("/{patientId}/enable")
     public ResponseEntity<AdminPatientResponse> enablePatient(
             @PathVariable Long patientId) {
 
         return ResponseEntity.ok(
                 adminPatientService.enablePatient(patientId));
+    }
+
+    /**
+     * Soft-deletes a patient account while preserving appointment history.
+     */
+    @DeleteMapping("/{patientId}")
+    public ResponseEntity<Void> deletePatient(
+            @PathVariable Long patientId) {
+
+        adminPatientService.deletePatient(patientId);
+
+        return ResponseEntity.noContent().build();
     }
 }

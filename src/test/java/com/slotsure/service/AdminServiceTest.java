@@ -127,6 +127,31 @@ class AdminServiceTest {
 
         verify(doctorRepository, never()).save(any(Doctor.class));
     }
+    
+
+@Test
+void approveOrReject_throwsBadRequest_whenDoctorIsDeleted() {
+    Doctor deletedDoctor = createDoctor(
+            12L, 3L, "Dr. Deleted", "deleted-doctor@slotsure.invalid",
+            DoctorStatus.PENDING, false
+    );
+
+    deletedDoctor.getUser().setDeletedAt(LocalDateTime.now());
+
+    when(doctorRepository.findByIdWithUser(12L))
+            .thenReturn(Optional.of(deletedDoctor));
+
+    assertThatThrownBy(() -> adminService.approveDoctor(12L))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("Deleted doctor accounts");
+
+    assertThatThrownBy(() -> adminService.rejectDoctor(12L))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("Deleted doctor accounts");
+
+    verify(doctorRepository, never()).save(any(Doctor.class));
+}
+
 
     private Doctor createDoctor(Long doctorId, Long userId, String fullName, String email,
                                 DoctorStatus status, boolean active) {

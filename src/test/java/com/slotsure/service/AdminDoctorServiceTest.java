@@ -1,4 +1,3 @@
-
 package com.slotsure.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.slotsure.dto.AdminDoctorResponse;
 import com.slotsure.entity.Doctor;
@@ -23,6 +23,7 @@ import com.slotsure.entity.User;
 import com.slotsure.exception.BadRequestException;
 import com.slotsure.exception.ResourceNotFoundException;
 import com.slotsure.repository.DoctorRepository;
+import com.slotsure.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class AdminDoctorServiceTest {
@@ -30,11 +31,21 @@ class AdminDoctorServiceTest {
     @Mock
     private DoctorRepository doctorRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private AdminDoctorService adminDoctorService;
 
     @BeforeEach
     void setUp() {
-        adminDoctorService = new AdminDoctorService(doctorRepository);
+        adminDoctorService = new AdminDoctorService(
+                doctorRepository,
+                userRepository,
+                passwordEncoder
+        );
     }
 
     private Doctor createDoctor(DoctorStatus status) {
@@ -43,6 +54,7 @@ class AdminDoctorServiceTest {
         user.setId(101L);
         user.setFullName("Dr. Test");
         user.setEmail("doctor@test.com");
+        user.setPassword("old-password");
         user.setEnabled(true);
         user.setEmailVerified(true);
         user.setCreatedAt(LocalDateTime.of(2026, 12, 1, 10, 0));
@@ -201,5 +213,80 @@ class AdminDoctorServiceTest {
                 .hasMessageContaining("Valid doctor ID is required");
 
         verify(doctorRepository, never()).findByIdWithUser(anyLong());
+    }
+
+    @Test
+    void deleteDoctor_softDeletesDoctorAndDeactivatesProfile() {
+
+        Doctor doctor = createDoctor(DoctorStatus.APPROVED);
+
+        when(doctorRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(doctor));
+
+        when(userRepository.existsByEmail(anyString()))
+                .thenReturn(false);
+
+        when(passwordEncoder.encode(anyString()))
+                .thenReturn("new-encoded-password");
+
+        adminDoctorService.deleteDoctor(10L);
+
+        User user = doctor.getUser();
+
+        assertThat(user.getDeletedEmail()).isEqualTo("doctor@test.com");
+        assertThat(user.getEmail()).startsWith("deleted-");
+        assertThat(user.getEmail()).endsWith("@slotsure.invalid");
+        assertThat(user.getPassword()).isEqualTo("new-encoded-password");
+        assertThat(user.isEnabled()).isFalse();
+        assertThat(user.isEmailVerified()).isFalse();
+        assertThat(user.isPhoneVerified()).isFalse();
+        assertThat(user.getPhoneNumber()).isNull();
+        assertThat(user.getDeletedAt()).isNotNull();
+
+        assertThat(doctor.getId()).isEqualTo(10L);
+        assertThat(doctor.isActive()).isFalse();
+
+        verify(userRepository).save(user);
+        verify(doctorRepository).save(doctor);
+    }
+
+    @Test
+    void deleteDoctor_throwsBadRequest_whenAlreadyDeleted() {
+
+        Doctor doctor = createDoctor(DoctorStatus.APPROVED);
+        doctor.getUser().setDeletedAt(
+                LocalDateTime.of(2026, 12, 31, 10, 0));
+
+        when(doctorRepository.findByIdWithUser(10L))
+                .thenReturn(Optional.of(doctor));
+
+        assertThatThrownBy(() -> adminDoctorService.deleteDoctor(10L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("already been deleted");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void deleteDoctor_throwsBadRequest_whenIdIsZero() {
+
+        assertThatThrownBy(() -> adminDoctorService.deleteDoctor(0L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Valid doctor ID is required");
+
+        verify(doctorRepository, never()).findByIdWithUser(anyLong());
+    }
+
+    @Test
+    void deleteDoctor_throwsNotFound_whenDoctorDoesNotExist() {
+
+        when(doctorRepository.findByIdWithUser(999L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> adminDoctorService.deleteDoctor(999L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Doctor not found");
+
+        verify(userRepository, never()).save(any(User.class));
     }
 }

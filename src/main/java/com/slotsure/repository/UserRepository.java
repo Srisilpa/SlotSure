@@ -1,4 +1,3 @@
-
 package com.slotsure.repository;
 
 import com.slotsure.entity.Role;
@@ -20,4 +19,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByRole(Role role);
 
     Optional<User> findByEmail(String email);
+    
+    Optional<User> findByDeletedEmail(String deletedEmail);
 }

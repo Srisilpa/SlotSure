@@ -63,7 +63,7 @@ public class EmailVerificationService {
         if (verificationOtp.getId() == null) {
             verificationOtp.setCreatedAt(now);
         }
-
+        verificationOtp.setUsed(false);
         otpRepository.save(verificationOtp);
 
         sendOtpEmail(user, otp);
